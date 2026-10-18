@@ -122,7 +122,7 @@ async function sendPush(userId, payload, deviceId) {
   // unhandled rejection and take the process down. The row is already gone from db.subs in
   // memory, so only the copy on disk lags: the next saveDb() that succeeds, from any route,
   // writes it out, and a restart re-reads the old file and prunes it again on the next send.
-  if (dirty) { try { saveDb(); } catch (e) { console.error('push: could not save db.json', e.message); } }
+  if (dirty) { try { await saveDb(); } catch (e) { console.error('push: could not save db.json', e.message); } }
 }
 
 // Rest-timer alerts: client schedules on start/extend, cancels on skip or on-screen completion —
@@ -198,7 +198,7 @@ function nudgeTick(user, S, now) {
   const routine = (S.routines || []).find(r => r?.id === rid);
   console.log('nudge firing', user.id, rid);
   user.lastNudge = now.date;
-  saveDb();
+  saveDb().catch(e => console.error('nudge: could not save', e.message));
   sendPush(user.id, nudgePush(S.lang, toneOf(S.reminder), routine, now.date));
 }
 
@@ -234,7 +234,7 @@ const routes = {
       db.subs = db.subs.filter(s => !drop.has(s.endpoint));
     }
     db.subs.push({ userId: user.id, endpoint: sub.endpoint, keys, ...(storedDevice ? { deviceId: storedDevice } : {}), created: prev?.created || new Date().toISOString() });
-    saveDb();
+    await saveDb();
     json(res, 200, { ok: true });
   },
 
@@ -258,7 +258,7 @@ const routes = {
     if (!user) return json(res, 401, { error: 'not signed in' });
     const body = await readBody(req);
     db.subs = db.subs.filter(s => !(s.userId === user.id && s.endpoint === body.endpoint));
-    saveDb();
+    await saveDb();
     json(res, 200, { ok: true });
   },
 
@@ -316,7 +316,7 @@ function start() {
         const routine = (S.routines || []).find(r => r?.id === rid);
         console.log('reminder firing', user.id, rid);
         user.lastReminder = now.date;
-        saveDb();
+        saveDb().catch(e => console.error('reminder: could not save', e.message));
         sendPush(user.id, dayReminderPush(S.lang, routine));
       } catch (e) {
         console.error('reminder tick', user.id, e);

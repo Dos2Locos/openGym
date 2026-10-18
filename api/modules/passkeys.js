@@ -107,7 +107,7 @@ const passkeyRoutes = {
     if (!proof) return;
     // Awaited: a sign-out everywhere, a disable or an admin reset may have ended this session.
     if (readSession(req) !== user) return notSignedIn(res);
-    if (proof === 'passkey') saveDb();   // the confirming passkey's counter and last use
+    if (proof === 'passkey') await saveDb();   // the confirming passkey's counter and last use
     const options = await moreOptions(user);
     const cid = putChallenge({ challenge: options.challenge, uid: user.id, kind: 'add', sv: sessionVersion(user), proof });
     json(res, 200, { cid, options });
@@ -130,7 +130,7 @@ const passkeyRoutes = {
       audit(req, 'auth.passkey.fail', { ok: false, user, msg: added.code });
       return json(res, 409, { error: added.error, code: added.code });
     }
-    saveDb();
+    await saveDb();
     audit(req, 'auth.passkey.add', { user, msg: c.proof });
     json(res, 200, { ok: true, ...passkeyState(user) });
   },
@@ -141,7 +141,7 @@ const passkeyRoutes = {
     const body = await readBody(req);
     const r = renamePasskeyRecord(db, user.id, text(body.id), body.name);
     if (r.error) return json(res, 404, { error: r.error, code: r.code });
-    saveDb();
+    await saveDb();
     json(res, 200, { ok: true, ...passkeyState(user) });
   },
 
@@ -163,11 +163,11 @@ const passkeyRoutes = {
     const proof = await proveOwner(req, res, user, body, 'passkey-remove');
     if (!proof) return;
     if (readSession(req) !== user) return notSignedIn(res);
-    if (proof === 'passkey') saveDb();   // the confirming passkey's counter and last use
+    if (proof === 'passkey') await saveDb();   // the confirming passkey's counter and last use
     const r = removePasskeyRecord(db, user.id, id, passwordWayIn(user) ? 1 : 0);
     if (r.error) return refuse(r);
     dropDeviceLinks(db, user.id);
-    saveDb();
+    await saveDb();
     audit(req, 'auth.passkey.remove', { user, msg: r.row.name || null });
     json(res, 200, { ok: true, ...passkeyState(user) });
   },
@@ -183,7 +183,7 @@ const passkeyRoutes = {
     if (!proof) return;
     if (readSession(req) !== user) return notSignedIn(res);
     const { code, link } = createDeviceLink(db, user.id);
-    saveDb();
+    await saveDb();
     audit(req, 'auth.link.create', { user, msg: proof });
     json(res, 200, { code, expires: link.exp });
   },
@@ -252,7 +252,7 @@ const passkeyRoutes = {
     }
     added.row.lastUsed = added.row.created;
     burnDeviceLink(db, link);
-    saveDb();
+    await saveDb();
     audit(req, 'auth.link.ok', { user, msg: added.row.name || null });
     json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
   }

@@ -225,7 +225,7 @@ async function removeEmail(req, res, user, body) {
   if (!proof) return;
   if (readSession(req) !== user) return json(res, 401, { error: 'not signed in' });
   delete user.email;
-  saveDb();
+  await saveDb();
   audit(req, 'auth.email.remove', { user, msg: proof });
   json(res, 200, { ok: true, email: null });
 }
@@ -264,7 +264,7 @@ const passwordRoutes = {
     if (needsRehash(rec.h)) {
       try {
         const h = await hashPassword(pw);
-        if (still()) { rec.h = h; saveDb(); }
+        if (still()) { rec.h = h; await saveDb(); }
       } catch (e) { if (!(e instanceof BusyError)) throw e; }
       // The same question again: the password may have changed while the new hash was made.
       if (!still()) return json(res, 401, WRONG);
@@ -321,7 +321,7 @@ const passwordRoutes = {
     if (inv) { user.invitedBy = inv.code; inv.usedBy = user.id; inv.usedAt = created; }
     claimFirstAdmin(req, user);
     db.users.push(user);
-    saveDb();
+    await saveDb();
     audit(req, 'auth.register.ok', { user, msg: inv ? inv.code + ' · password' : 'password' });
     json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
   },
@@ -360,7 +360,7 @@ const passwordRoutes = {
     setPassword(user, h);
     // Whatever pause wrong guesses put on this account was about a password that no longer exists.
     ACCOUNT_FAILS.clear(acctKey(user));
-    saveDb();
+    await saveDb();
     audit(req, first ? 'auth.password.set' : 'auth.password.change', { user, msg: proof });
     // This session carries on under the new version: a new cookie, or a new token for a phone.
     if (s.bearer) return json(res, 200, { ok: true, token: makeSession(user) });
@@ -384,11 +384,11 @@ const passwordRoutes = {
     // Everything above awaited: the session may have ended, and the profile's last passkey may
     // have been removed by a request that ran alongside this one.
     if (readSession(req) !== user) return json(res, 401, { error: 'not signed in' });
-    if (proof === 'passkey') saveDb();   // the confirming passkey's counter and last use
+    if (proof === 'passkey') await saveDb();   // the confirming passkey's counter and last use
     if (!hasPassword(user)) return json(res, 200, { ok: true });
     if (!passkeyCount(user)) return lastWayIn();
     delete user.pw;
-    saveDb();
+    await saveDb();
     audit(req, 'auth.password.remove', { user });
     json(res, 200, { ok: true });
   },
@@ -420,7 +420,7 @@ const passwordRoutes = {
     if (sessionOf(req)?.user !== user) return json(res, 401, { error: 'not signed in' });
     if (paused()) return;
     if (emailTaken(email, user.id)) {
-      if (proof === 'passkey') saveDb();   // the confirming passkey's counter and last use
+      if (proof === 'passkey') await saveDb();   // the confirming passkey's counter and last use
       strikeAddress(req, 'email');
       ADDR_FAILS.fail(acct);
       audit(req, 'auth.email.fail', { ok: false, user, msg: 'email-taken' });
@@ -428,7 +428,7 @@ const passwordRoutes = {
     }
     const first = !user.email;
     user.email = email;
-    saveDb();
+    await saveDb();
     audit(req, first ? 'auth.email.set' : 'auth.email.change', { user, msg: proof + ' · ' + maskEmail(email) });
     json(res, 200, { ok: true, email });
   },
@@ -458,7 +458,7 @@ const passwordRoutes = {
     for (const [k, v] of pairings) if (v.uid === u.id) pairings.delete(k);
     dropDeviceLinks(db, u.id);
     presence.delete(u.id);
-    saveDb();
+    await saveDb();
     audit(req, 'admin.password.reset', { user: admin, target: u });
     json(res, 200, { ok: true, name: u.name, code, expires: u.pwReset.exp });
   },
@@ -496,7 +496,7 @@ const passwordRoutes = {
     if (nameTaken(user.name, user.id)) return taken();
     setPassword(user, h);
     ACCOUNT_FAILS.clear(acctKey(user));
-    saveDb();
+    await saveDb();
     audit(req, 'auth.password.reset', { user });
     json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
   }

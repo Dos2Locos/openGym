@@ -65,7 +65,9 @@ db.deviceLinks = db.deviceLinks || [];   // unused one-time device links, hashed
 // way: loadDb falls back to it. A copy of the version being replaced, as it used to be, lost
 // whatever the last save wrote (a profile just created) when db.json was later found unreadable.
 // A write cut short leaves the previous db.json.bak whole (temporary file and rename).
-function saveDb() {
+// Async like the database one that replaces it (design.md §4): every caller awaits it before it
+// answers, so a write that failed is a 5xx rather than a 200 for a change that was lost.
+async function saveDb() {
   const text = JSON.stringify(db, null, 2);
   atomicWrite(dbFile, text, 0o600);
   try { atomicWrite(dbFile + '.bak', text, 0o600); }
@@ -83,7 +85,7 @@ const PULL_NOTE_MS = 10 * 60 * 1000;
 function notePull(user, now = Date.now()) {
   if (user.lastPull && now - user.lastPull < PULL_NOTE_MS) return;
   user.lastPull = now;
-  try { saveDb(); } catch (e) { console.error('db save failed', e.message); }
+  saveDb().catch(e => console.error('db save failed', e.message));
 }
 // The later of the last push and the last pull.
 const lastSyncOf = (u, S) => Math.max(S?._ts || 0, u?.lastPull || 0) || null;
