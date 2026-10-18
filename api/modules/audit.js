@@ -69,6 +69,10 @@ async function compactAudit() {
 // read the event back. Events from timers have no request to wait for them.
 const requestScope = new AsyncLocalStorage();
 const runRequest = (fn) => requestScope.run({ pending: [] }, fn);
+/** A write the current request's answer should wait for, like its audit events (coach/store.js). */
+function holdResponseFor(promise) {
+  requestScope.getStore()?.pending.push(promise);
+}
 function auditPending() {
   const store = requestScope.getStore();
   return store ? Promise.allSettled(store.pending) : Promise.resolve();
@@ -147,5 +151,5 @@ async function start() {
   }
 }
 
-export { audit, auditPending, runRequest, AUDIT_ON, AUDIT_IP, AUDIT_MAX, AUDIT_DAYS };
+export { audit, auditPending, holdResponseFor, runRequest, AUDIT_ON, AUDIT_IP, AUDIT_MAX, AUDIT_DAYS };
 export const create = () => ({ routes, start });

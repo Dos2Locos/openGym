@@ -1,18 +1,18 @@
-/* coach.json grew per-provider maps. The file a v1.2.11 instance already has on disk holds one
+/* coach.json grew per-provider maps. The file a v1.2.11 instance already had on disk — imported
+ * into the database as it was (db/legacy-import.js), so stored as it was — holds one
  * flat credential, one model and one binding; this pins that it is lifted onto the provider it
  * belonged to, once, and that switching providers afterwards never throws a key away. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { tempData } from './helpers.mjs';
 
-const dir = tempData();
+tempData();
 const cfg = await import('../coach/config.js');
-const FILE = path.join(dir, 'coach.json');
+const { useCoachStore } = await import('../coach/store.js');
 
+// What the stored configuration holds, read the way the server reads it at start-up.
 function onDisk(obj) {
-  fs.writeFileSync(FILE, JSON.stringify(obj));
+  useCoachStore({ initial: { config: obj } });
   cfg.reset();
   return cfg.load();
 }

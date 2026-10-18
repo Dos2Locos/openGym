@@ -28,9 +28,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { HTTP_PROVIDERS, baseUrlFor } from './core/providers.js';
 import { MAX_OUTPUT_TOKENS } from './core/adapters/http.js';
+import * as store from './store.js';
 
+// The session secret, which the at-rest key is derived from, is the one file this module reads:
+// it never leaves DATA_DIR, so a copy of the database alone cannot decrypt a stored credential.
 const DATA = process.env.DATA_DIR || '/data';
-const FILE = path.join(DATA, 'coach.json');
 
 /* Where a provider runtime that manages its own credential cache is allowed to keep it.
  *
@@ -135,16 +137,15 @@ export function decrypt(blob) {
 
 /* ---------- load / save ---------- */
 
+// The configuration as stored (store.js: the coach_config row on a server), with the defaults and
+// the shape migrations below applied. save() answers at once for every reader in this process and
+// hands back a promise of the write, which a route that changed it waits for before it answers.
 let cache = null;
-function atomicWrite(file, content, mode) {
-  const tmp = file + '.tmp';
-  fs.writeFileSync(tmp, content, mode ? { mode } : undefined);
-  fs.renameSync(tmp, file);
-}
 export function load() {
   if (cache) return cache;
   let stored = {};
-  try { stored = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { /* absent = feature off */ }
+  const doc = store.getConfig();
+  if (doc && typeof doc === 'object' && !Array.isArray(doc)) stored = doc;   // absent = feature off
   cache = { ...DEFAULTS, ...stored, caps: { ...DEFAULTS.caps, ...(stored.caps || {}) } };
 
   // Until v1.2.11 this file held ONE credential, ONE model and ONE binding — for whichever
@@ -174,10 +175,9 @@ export function load() {
 export function save(patch) {
   const next = { ...load(), ...patch };
   cache = next;
-  atomicWrite(FILE, JSON.stringify(next, null, 2), 0o600);
-  return next;
+  return store.setConfig(next).then(() => next);
 }
-// Test seam: forget the in-memory copy so the next load() re-reads from disk.
+// Test seam: forget the in-memory copy so the next load() reads the stored one again.
 export function reset() { cache = null; keyCache = null; }
 
 /* ---------- what one provider owns ----------
@@ -207,23 +207,26 @@ export function saveOptions(provider, patch) {
 
 /* ---------- per-profile credentials ---------- */
 
-/* Deliberately its own file rather than a field on state-<uid>.json. Profile state syncs across
-   devices and travels in the user's JSON export; a credential that rides along in a backup is
-   the same class of mistake as a token inside the directory the README tells you to archive. */
+/* Deliberately a record of its own (coach_profile_auth) rather than a field on the profile's
+   state. Profile state syncs across devices and travels in the user's JSON export; a credential
+   that rides along in a backup is the same class of mistake as a token inside the directory the
+   README tells you to archive. Encrypted with a key that never leaves DATA_DIR. */
 const uidSafe = uid => /^[A-Za-z0-9_-]{1,64}$/.test(String(uid || ''));
-export function profileAuthFile(uid) {
-  if (!uidSafe(uid)) throw new Error('bad profile id');
-  return path.join(DATA, `coach-auth-${uid}.json`);
-}
+const checkUid = uid => { if (!uidSafe(uid)) throw new Error('bad profile id'); };
 export function loadProfileAuth(uid) {
-  try { return JSON.parse(fs.readFileSync(profileAuthFile(uid), 'utf8')); } catch { return null; }
+  checkUid(uid);
+  return store.getAuth(uid);
 }
 export function saveProfileAuth(uid, auth) {
-  atomicWrite(profileAuthFile(uid), JSON.stringify(auth, null, 2), 0o600);
-  return auth;
+  checkUid(uid);
+  return store.setAuth(uid, auth).then(() => auth);
 }
+/** Whether there was one. Forgotten at once; the write follows. */
 export function clearProfileAuth(uid) {
-  try { fs.unlinkSync(profileAuthFile(uid)); return true; } catch { return false; }
+  checkUid(uid);
+  const had = store.getAuth(uid) != null;
+  store.setAuth(uid, null).catch(() => {});
+  return had;
 }
 
 /* ---------- which credential pays for this job ---------- */

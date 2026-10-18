@@ -7,7 +7,6 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { tempData } from './helpers.mjs';
 
 const dir = tempData();
@@ -92,20 +91,23 @@ test('per-profile mode never refuses for sharing — that is what it is for', ()
   assert.equal(b.ok, true, 'a stale boundUid from a previous instance-mode config must not leak in');
 });
 
-test('a profile credential lives in its own file, not in synced state', () => {
+test('a profile credential is a record of its own, encrypted, never part of synced state', async () => {
+  const persisted = [];
+  const { useCoachStore } = await import('../coach/store.js');
+  useCoachStore({ persist: { config: async () => {}, user: async () => {}, auth: async (uid, rec) => { persisted.push([uid, rec]); } } });
   cfg.reset();
-  cfg.saveProfileAuth('alice', { type: 'cli-token', data: cfg.encrypt({ token: 'tok-alice' }) });
-  const file = cfg.profileAuthFile('alice');
-  assert.match(file, /coach-auth-alice\.json$/);
-  assert.ok(!file.includes('state-'), 'must not ride along in the state blob the client syncs');
-
-  assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+  await cfg.saveProfileAuth('alice', { type: 'cli-token', data: cfg.encrypt({ token: 'tok-alice' }) });
+  assert.equal(persisted.length, 1);
+  assert.equal(persisted[0][0], 'alice');
+  assert.doesNotMatch(JSON.stringify(persisted[0][1]), /tok-alice/, 'stored only encrypted');
+  assert.equal(cfg.loadProfileAuth('alice').type, 'cli-token');
+  useCoachStore();   // back to memory only for the tests after this one
 });
 
-test('a profile id cannot escape the data directory', () => {
-  assert.throws(() => cfg.profileAuthFile('../../etc/passwd'), /bad profile id/);
-  assert.throws(() => cfg.profileAuthFile('a/b'), /bad profile id/);
-  assert.throws(() => cfg.profileAuthFile(''), /bad profile id/);
+test('a profile id that is not one is refused', () => {
+  assert.throws(() => cfg.loadProfileAuth('../../etc/passwd'), /bad profile id/);
+  assert.throws(() => cfg.saveProfileAuth('a/b', {}), /bad profile id/);
+  assert.throws(() => cfg.clearProfileAuth(''), /bad profile id/);
 });
 
 test('clearing a profile credential removes it', () => {

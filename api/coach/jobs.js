@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import * as cfgStore from './config.js';
+import * as store from './store.js';
 import { adapterFor } from './adapters/index.js';
 import * as payloadLib from './core/payload.js';
 import { runPipeline } from './core/pipeline.js';
@@ -33,8 +34,6 @@ import { cohortForPayload, invalidate as invalidateCohort } from './cohort.js';
 // reached them through this module has to move.
 export { hashPlan, buildPrompt };
 
-const DATA = process.env.DATA_DIR || '/data';
-const COACH_DIR = path.join(DATA, 'coach');
 
 // Five minutes by default. A local model on a small CPU box can legitimately need more; a
 // cloud API that needs more has a problem. COACH_JOB_TIMEOUT_MS overrides, never below one minute.
@@ -45,19 +44,14 @@ const HISTORY_MAX = 20;
 
 /* ---------- per-user store ---------- */
 
-const safe = uid => String(uid).replace(/[^a-zA-Z0-9_-]/g, '');
-const userFile = uid => path.join(COACH_DIR, safe(uid) + '.json');
 const EMPTY = { daily: null, current: null, pending: null, history: [] };
 
+// One record per profile, held in store.js (coach_users on a server).
 export function readUser(uid) {
-  try { return { ...EMPTY, ...JSON.parse(fs.readFileSync(userFile(uid), 'utf8')) }; }
-  catch { return { ...EMPTY }; }
+  return { ...EMPTY, ...(store.getUser(uid) || {}) };
 }
 function writeUser(uid, rec) {
-  fs.mkdirSync(COACH_DIR, { recursive: true, mode: 0o700 });
-  const file = userFile(uid), tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  return store.setUser(uid, rec);
 }
 function patchUser(uid, patch) {
   const rec = { ...readUser(uid), ...patch };
@@ -73,8 +67,8 @@ function patchUser(uid, patch) {
  *  and either way finishes without writing anything back (see finish). */
 export function clearUser(uid) {
   const { daily } = readUser(uid);
-  try { fs.unlinkSync(userFile(uid)); } catch { /* nothing to clear */ }
   if (daily?.date === todayISO()) writeUser(uid, { ...EMPTY, daily });
+  else store.setUser(uid, null);
   const queued = queue.findIndex(j => j.uid === uid);
   if (queued >= 0) { queue.splice(queued, 1); inflight.delete(uid); }
   aborts.get(uid)?.abort();
@@ -506,19 +500,15 @@ export async function testRun() {
  */
 export function recoverOnBoot() {
   let n = 0;
-  try {
-    for (const f of fs.readdirSync(COACH_DIR)) {
-      if (!f.endsWith('.json')) continue;
-      const uid = f.replace(/\.json$/, '');
-      const rec = readUser(uid);
-      if (!rec.current) continue;
-      writeUser(uid, {
-        ...rec, current: null,
-        history: [...(rec.history || []), { id: rec.current.id, kind: rec.current.kind, outcome: 'failed', errorClass: 'restart', at: Date.now() }].slice(-HISTORY_MAX)
-      });
-      n++;
-    }
-  } catch { /* no coach dir yet */ }
+  for (const uid of store.userIds()) {
+    const rec = readUser(uid);
+    if (!rec.current) continue;
+    writeUser(uid, {
+      ...rec, current: null,
+      history: [...(rec.history || []), { id: rec.current.id, kind: rec.current.kind, outcome: 'failed', errorClass: 'restart', at: Date.now() }].slice(-HISTORY_MAX)
+    });
+    n++;
+  }
   if (n) console.log(`coach: cleared ${n} job(s) interrupted by restart`);
   return n;
 }

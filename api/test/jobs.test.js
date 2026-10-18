@@ -7,7 +7,6 @@
    change-set, and the two ways a job can fail the validator rather than the parser. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { tempData, writeState, sampleState, fileStateSource } from './helpers.mjs';
 
 const DIR = tempData();
@@ -100,7 +99,7 @@ test('an expired proposal disappears on read rather than lingering forever', asy
   await settle(uid);
   const rec = jobs.readUser(uid);
   rec.pending.expiresAt = Date.now() - 1;
-  fs.writeFileSync(`${DIR}/coach/${uid}.json`, JSON.stringify(rec));
+  (await import('../coach/store.js')).setUser(uid, rec);
   assert.equal(jobs.status(uid).pending, null);
   assert.equal(lastOutcome(uid).outcome, 'expired');
 });
@@ -312,10 +311,9 @@ test('a payload bigger than any real history is refused before the provider is c
 
 test('a job interrupted by a restart is reported as failed, not left spinning', async () => {
   const uid = 'u-restart';
-  fs.mkdirSync(`${DIR}/coach`, { recursive: true });
-  fs.writeFileSync(`${DIR}/coach/${uid}.json`, JSON.stringify({
-    current: { id: 'j1', kind: 'review', state: 'running', startedAt: Date.now() - 60000 }, history: []
-  }));
+  // What a process that died mid-job left stored for this profile.
+  const store = await import('../coach/store.js');
+  store.setUser(uid, { current: { id: 'j1', kind: 'review', state: 'running', startedAt: Date.now() - 60000 }, history: [] });
   jobs.recoverOnBoot();
   assert.equal(jobs.status(uid).job, null);
   assert.equal(lastOutcome(uid).errorClass, 'restart');

@@ -260,7 +260,7 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin }) {
           Math.min(cfgStore.MAX_OUTPUT_TOKENS_CEILING, +body.maxOutputTokens || current.maxOutputTokens)
         );
       }
-      cfgStore.save(patch);
+      await cfgStore.save(patch);
       json(res, 200, { ok: true });
     },
 
@@ -307,7 +307,7 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin }) {
       }
       const token = String(body.token || '').trim();
       if (!token) return json(res, 400, { error: 'no token supplied' });
-      cfgStore.saveAuth(provider, {
+      await cfgStore.saveAuth(provider, {
         type, account: String(body.account || '').slice(0, 120), data: cfgStore.encrypt({ token }), connectedAt: new Date().toISOString()
       });
       json(res, 200, { ok: true });
@@ -318,7 +318,7 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin }) {
       const body = await readBody(req);
       const provider = body.provider !== undefined ? String(body.provider) : cfgStore.load().provider;
       if (!cfgStore.PROVIDERS[provider]) return json(res, 400, { error: 'unknown provider' });
-      cfgStore.saveAuth(provider, null);
+      await cfgStore.saveAuth(provider, null);
       json(res, 200, { ok: true });
     },
 

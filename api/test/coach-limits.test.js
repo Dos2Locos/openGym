@@ -6,7 +6,6 @@
  * for counts as that review even when it was unusable. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { tempData, writeState, sampleState, fileStateSource } from './helpers.mjs';
 
 const DIR = tempData();
@@ -20,7 +19,6 @@ cfg.save({ enabled: true, provider: 'fixture' });
 forcePrivilegeVerdict({ ok: true, dropped: false, why: 'pinned by the test suite' });
 
 const today = new Date().toISOString().slice(0, 10);
-const userFile = uid => `${DIR}/coach/${uid}.json`;
 
 async function settle(uid, ms = 15000) {
   const until = Date.now() + ms;
@@ -55,17 +53,18 @@ test('forgetting a profile does not hand it a fresh daily cap', async () => {
   }
 });
 
-test('with nothing spent today, forget leaves no file at all', async () => {
+test('with nothing spent today, forget leaves no record at all', async () => {
+  const store = await import('../coach/store.js');
   const uid = 'u-forget-empty';
   jobs.setShare(uid, true);
-  assert.ok(fs.existsSync(userFile(uid)));
+  assert.ok(store.getUser(uid));
   jobs.clearUser(uid);
-  assert.equal(fs.existsSync(userFile(uid)), false);
+  assert.equal(store.getUser(uid), null);
 
-  // Yesterday's count is already worth nothing to the cap, so it does not keep the file either.
-  fs.writeFileSync(userFile(uid), JSON.stringify({ daily: { date: '2000-01-01', count: 5 }, history: [] }));
+  // Yesterday's count is already worth nothing to the cap, so it does not keep the record either.
+  store.setUser(uid, { daily: { date: '2000-01-01', count: 5 }, history: [] });
   jobs.clearUser(uid);
-  assert.equal(fs.existsSync(userFile(uid)), false);
+  assert.equal(store.getUser(uid), null);
 });
 
 /* ---------- the instance cap ---------- */
