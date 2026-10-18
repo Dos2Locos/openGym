@@ -5,7 +5,7 @@
    covered by server-bad-input.test.js. Raw sockets here, because an abort has to be a real
    hang-up: a client that stops writing is not the same as one that goes away. Real server.js
    in a child. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb, storedState } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import net from 'node:net';
@@ -32,7 +32,7 @@ async function startServer(t) {
   }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
   });
   const h = { api: '', port: 0, dataDir, log: '', exited: null };
   child.stdout.on('data', d => h.log += d);
@@ -81,6 +81,6 @@ test('a client that hangs up mid-body costs one log line and no stack', async t 
   assert.equal(h.exited, null);
   assert.deepEqual(stackLines(h.log), [], `nothing to trace:\n${h.log}`);
   assert.equal((h.log.match(/client went away mid-body/g) || []).length, aborts, `one line each:\n${h.log}`);
-  assert.equal(fs.existsSync(path.join(h.dataDir, 'state-u_body_1.json')), false, 'and nothing was written');
+  assert.equal(((await storedState(h.dataDir, 'u_body_1')) !== null), false, 'and nothing was written');
   assert.equal((await fetch(`${h.api}/api/health`)).status, 200);
 });

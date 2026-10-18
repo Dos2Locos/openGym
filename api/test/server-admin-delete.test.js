@@ -3,7 +3,7 @@
    removes the user, their credentials, their push subscriptions, their training history and any
    Coach credential — and refuses the two cases nothing in the UI could undo afterwards. Real
    server.js in a child, same harness as server-admin-state.test.js. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb, storedDb, storedState } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -38,7 +38,7 @@ async function startServer(t, { twoAdmins = false } = {}) {
   fs.writeFileSync(path.join(dataDir, `state-${VICTIM}.json`), JSON.stringify({ unit: 'kg', workouts: [], _rev: 3 }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' },
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' },
   });
   const h = { api: '', log: '', dataDir };
   child.stdout.on('data', d => h.log += d);
@@ -52,22 +52,22 @@ async function startServer(t, { twoAdmins = false } = {}) {
     const r = await fetch(`${h.api}/api/admin/user/delete`, { method: 'POST', headers: { ...as(uid), Origin: 'http://localhost:8080' }, body: JSON.stringify({ id }) });
     return { status: r.status, body: await r.json() };
   };
-  h.db = () => JSON.parse(fs.readFileSync(path.join(h.dataDir, 'db.json'), 'utf8'));
+  h.db = async () => (await storedDb(h.dataDir));
   h.stackFrames = () => h.log.split('\n').filter(l => /^\s+at /.test(l)).length;
   return h;
 }
 
 test('removes the account and everything attached to it', async t => {
   const h = await startServer(t);
-  assert.ok(fs.existsSync(path.join(h.dataDir, `state-${VICTIM}.json`)));
+  assert.ok(((await storedState(h.dataDir, VICTIM)) !== null));
   const res = await h.del(VICTIM);
   assert.equal(res.status, 200);
 
-  const db = h.db();
+  const db = await h.db();
   assert.deepEqual(db.users.map(u => u.id), [ADMIN], 'the user is gone');
   assert.deepEqual(db.creds.map(c => c.userId), [ADMIN], 'their passkeys are gone');
   assert.deepEqual(db.subs.map(s => s.userId), [ADMIN], 'their push subscriptions are gone');
-  assert.equal(fs.existsSync(path.join(h.dataDir, `state-${VICTIM}.json`)), false, 'their history is gone');
+  assert.equal(((await storedState(h.dataDir, VICTIM)) !== null), false, 'their history is gone');
   // The code they joined with stays burned: it was used, and freeing it would quietly widen
   // an invite-only instance.
   assert.equal(db.invites[0].usedBy, VICTIM);
@@ -91,14 +91,14 @@ test('refuses the two deletions that cannot be undone', async t => {
 
   const last = await h.del(ADMIN, ADMIN);   // ADMIN is also the only admin
   assert.equal(last.status, 400);
-  assert.equal(h.db().users.length, 2, 'nothing was removed');
+  assert.equal((await h.db()).users.length, 2, 'nothing was removed');
 });
 
 test('another admin can be deleted while one remains', async t => {
   const h = await startServer(t, { twoAdmins: true });
   const res = await h.del(ADMIN2);
   assert.equal(res.status, 200);
-  assert.deepEqual(h.db().users.map(u => u.id).sort(), [ADMIN, VICTIM].sort());
+  assert.deepEqual((await h.db()).users.map(u => u.id).sort(), [ADMIN, VICTIM].sort());
 });
 
 test('says so plainly when the account is not there, and needs an admin', async t => {
@@ -107,5 +107,32 @@ test('says so plainly when the account is not there, and needs an admin', async 
   assert.equal(missing.status, 404);
   const asVictim = await h.del(ADMIN, VICTIM);
   assert.equal(asVictim.status, 403, 'an ordinary user cannot delete anyone');
-  assert.equal(h.db().users.length, 2);
+  assert.equal((await h.db()).users.length, 2);
+});
+
+test('a deletion the database refuses leaves the account, its history and its uploads in place', async t => {
+  const h = await startServer(t);
+  // An upload of theirs on disk, the folder media.js keeps per profile.
+  const dir = path.join(h.dataDir, 'uploads', VICTIM);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'a'.repeat(64) + '.jpg'), 'jpeg');
+  const { default: pg } = await import('pg');
+  const c = new pg.Client({ connectionString: await serverDb(h.dataDir) });
+  await c.connect();
+  t.after(() => c.end());
+  await c.query(`CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'disk full'; END $$;
+    CREATE TRIGGER refuse BEFORE DELETE ON users FOR EACH ROW EXECUTE FUNCTION refuse();`);
+
+  const res = await h.del(VICTIM);
+  assert.equal(res.status, 500);
+  const db = await h.db();
+  assert.deepEqual(db.users.map(u => u.id), [ADMIN, VICTIM], 'the account is still there');
+  assert.ok(await storedState(h.dataDir, VICTIM), 'and so is their history');
+  assert.ok(fs.existsSync(path.join(dir, 'a'.repeat(64) + '.jpg')), 'and their uploads');
+  const me = await fetch(`${h.api}/api/me`, { headers: as(VICTIM) });
+  assert.equal(me.status, 200, 'and the server still treats them as an account');
+
+  await c.query('DROP TRIGGER refuse ON users');
+  assert.equal((await h.del(VICTIM)).status, 200, 'once the database takes it, the deletion goes through');
+  assert.equal(fs.existsSync(dir), false);
 });

@@ -2,22 +2,16 @@
    the event loop: GET /api/data/rev (polled every 30 s and on every return to the foreground),
    and the two that only want `lang` (POST /api/push/test, POST /api/push/rest-timer — once per
    set). Measured on a 2.4 MB state that was 31 ms per rev poll, and 30 concurrent polls blocked
-   the loop for 850 ms. readStateCached — the stat cache the reminder tick has always used — reads
-   the file only when its mtime or size moved.
+   the loop for 850 ms.
 
-   The key is (mtimeMs, size), and neither field is as sharp as it looks: mtime granularity is
-   4 ms on ext4 on this kernel (3901 of 3999 back-to-back same-size writes shared one timestamp),
-   and a `_rev` going from 7 to 8 keeps the file exactly as long. So a sync and the poll after it
-   inside one 4 ms tick are the same key, and the poll serves the revision from before the write —
-   measured at 7-8 of 14 rounds — and goes on serving it until some later write lands on a
-   different tick. PUT /api/data, the only writer of a state file in the tree, therefore evicts
-   the entry itself. The first test is that case.
+   The revision now lives in a column of its own beside the document (athlete_state.rev and .wid),
+   and the poll reads that and nothing else; the two push routes read through the state cache,
+   which parses a document again only when its revision moved (db/state.js).
 
-   The second test is the same blind spot from the other side: an out-of-band rewrite with a
-   pinned mtime and an identical size is invisible to the key, and no eviction covers it because
-   nothing in this tree writes that way — which is what makes it a usable probe for whether the
-   poll reads through the cache at all. */
-import { test } from 'node:test';
+   The first test is the one the file-based cache once failed: a sync and the poll right after it,
+   back to back on one socket, must agree on the revision. The second proves the poll reads the
+   column, by moving the column alone behind the server's back. */
+import { pgTest as test, serverDb, storedState } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import net from 'node:net';
@@ -45,7 +39,7 @@ async function startServer(t) {
   }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
   });
   const h = { api: '', port: 0, dataDir, log: '' };
   child.stdout.on('data', d => h.log += d);
@@ -109,12 +103,9 @@ async function keepAlive(t, port) {
 test('a poll right after a sync reports the revision that sync returned, not the one before it', async t => {
   const h = await startServer(t);
   const c = await keepAlive(t, h.port);
-  const file = path.join(h.dataDir, 'state-u_cost_1.json');
 
-  // The client's real loop: sync, poll, sync, poll. Every document here is the same length as the
-  // last (only `_ts` and a one-digit `_rev` move), and each pair is inside one 4 ms tick, so
-  // without an eviction on write 7-8 of these polls answer with the revision from before the PUT
-  // and the client concludes it is already up to date.
+  // The client's real loop: sync, poll, sync, poll — each poll must see the write before it, or
+  // the client concludes it is already up to date.
   const stale = [];
   for (let i = 0; i < 20; i++) {
     const wrote = await c.put(100 + i);
@@ -123,37 +114,26 @@ test('a poll right after a sync reports the revision that sync returned, not the
   }
   assert.deepEqual(stale, [], 'every poll saw the write that preceded it');
 
-  // and what the polls were reporting is what is actually on disk
-  assert.equal((await c.rev()).rev, JSON.parse(fs.readFileSync(file, 'utf8'))._rev);
+  // and what the polls were reporting is what is actually stored
+  assert.equal((await c.rev()).rev, (await storedState(h.dataDir, 'u_cost_1'))._rev);
 });
 
-test('the poll really is reading through the stat cache', async t => {
+test('the poll reads the revision column, never the document', async t => {
   const h = await startServer(t);
-  const file = path.join(h.dataDir, 'state-u_cost_1.json');
-  const rev = async () => (await fetch(`${h.api}/api/data/rev`, { headers }).then(r => r.json())).rev;
-  // An out-of-band rewrite, same length and the same pinned mtime, so the key cannot tell the two
-  // apart. utimesSync round-trips this value exactly. Nothing in this tree writes a state file
-  // this way — which is what makes it a probe for the cache rather than a bug report.
-  const PINNED = new Date(1700000000000);
-  const writePinned = n => {
-    fs.writeFileSync(file, JSON.stringify({ _rev: n, lang: 'en', workouts: [], routines: [] }));
-    fs.utimesSync(file, PINNED, PINNED);
-    return fs.statSync(file);
-  };
-
-  const a = writePinned(7);
-  assert.equal(await rev(), 7, 'the first poll reads the file');
-
-  const b = writePinned(8);
-  assert.equal(a.mtimeMs, b.mtimeMs, 'the rewrite really did keep its mtime');
-  assert.equal(a.size, b.size, 'and its size');
-  assert.equal(await rev(), 7, 'nothing the key can see changed, so the file was not parsed again');
-
-  // And a PUT evicts, so the poll is back in step with the file immediately.
+  const rev = async () => (await fetch(`${h.api}/api/data/rev`, { headers }).then(r => r.json()));
   const put = await fetch(`${h.api}/api/data`, {
     method: 'PUT', headers, body: JSON.stringify({ state: { _ts: 1, workouts: [], routines: [] }, stamped: true })
   }).then(r => r.json());
-  assert.equal(await rev(), put.rev, 'a write through the app is on the very next poll');
+  assert.deepEqual(await rev(), { rev: put.rev, wid: put.wid });
+
+  // The column moved, the document did not: what the poll says can only have come from the column.
+  // Nothing in this tree moves one without the other — which is what makes it a probe.
+  const { default: pg } = await import('pg');
+  const c = new pg.Client({ connectionString: await serverDb(h.dataDir) });
+  await c.connect();
+  try { await c.query("UPDATE athlete_state SET rev = 99, wid = 'probe' WHERE user_id = 'u_cost_1'"); } finally { await c.end(); }
+  assert.deepEqual(await rev(), { rev: 99, wid: 'probe' });
+  assert.equal((await storedState(h.dataDir, 'u_cost_1'))._rev, put.rev, 'the document still says what was written');
 });
 
 // The other two sites want `lang` for a push payload, which nothing outside the push service can

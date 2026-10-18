@@ -10,7 +10,7 @@
 
    Real server.js in a child, with its Date.now() driven by test/fake-clock.mjs over IPC, so each
    step below happens at an exact server time. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -43,7 +43,7 @@ async function startServer(t) {
   }));
   const child = spawn(process.execPath, ['--import', './test/fake-clock.mjs', 'server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
   });
   let log = '';
   child.stdout.on('data', d => log += d);

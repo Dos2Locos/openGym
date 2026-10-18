@@ -1,10 +1,8 @@
 import https from 'node:https';
 import dns from 'node:dns';
-import fs from 'node:fs';
-import path from 'node:path';
 import webpush from 'web-push';
-import { DATA, ORIGIN, SECURE } from '../config.js';
-import { db, saveDb, getStateCached } from '../storage.js';
+import { ORIGIN, SECURE } from '../config.js';
+import { db, saveDb, getStateCached, instanceKey } from '../storage.js';
 import { json, readBody } from '../http.js';
 import { readSession } from '../session.js';
 import { isPrivateAddr } from '../ip.js';
@@ -14,12 +12,10 @@ import { excusedOn, nudgeFor, nudgeWindowOpen, toneOf } from '../nudge.js';
 import { livePresence } from './presence.js';
 
 /* ---------- push notifications (Web Push / VAPID) ---------- */
-const vapidFile = path.join(DATA, 'vapid.json');
-let vapid;
-try { vapid = JSON.parse(fs.readFileSync(vapidFile, 'utf8')); }
-catch { vapid = webpush.generateVAPIDKeys(); fs.writeFileSync(vapidFile, JSON.stringify(vapid), { mode: 0o600 }); }
+// The instance's key pair, made once and kept in the database (instance_keys). Read at start-up,
+// before the first route answers (start below); every subscription a browser makes is bound to it.
+let vapid = null;
 const VAPID_SUBJECT = process.env.VAPID_SUBJECT || (SECURE ? ORIGIN : 'mailto:admin@localhost');
-webpush.setVapidDetails(VAPID_SUBJECT, vapid.publicKey, vapid.privateKey);
 
 /* A push subscription's `endpoint` is a URL this server connects out to, chosen by whoever is
    signed in — so without a check /api/push/* is a request-forgery lever, and the api container
@@ -106,7 +102,7 @@ async function sendPush(userId, payload, deviceId) {
       } catch (e) {
         console.error('push send failed', userId, e.statusCode, e.body || e.message);
         // 404/410: the push service says the subscription is gone. 403: it refuses our VAPID
-        // signature — a subscription made against a key this instance no longer has (data/vapid.json
+        // signature — a subscription made against a key this instance no longer has (its VAPID pair
         // regenerated). Neither will ever deliver again; keeping them only hides the fact from the
         // Settings toggle, which reads the browser's side. The client re-subscribes on its next boot.
         if (e.statusCode === 404 || e.statusCode === 410 || e.statusCode === 403) {
@@ -117,12 +113,11 @@ async function sendPush(userId, payload, deviceId) {
   };
   await Promise.all(Array.from({ length: Math.min(PUSH_CONCURRENCY, subs.length) }, worker));
   // Pruning dead subscriptions is bookkeeping, not the send. Most callers do not await this
-  // function at all (the rest-timer setTimeout, the Coach proposal hook), so a ./data that cannot
-  // be written right now — disk full, read-only mount, EIO — would turn the throw into an
-  // unhandled rejection and take the process down. The row is already gone from db.subs in
-  // memory, so only the copy on disk lags: the next saveDb() that succeeds, from any route,
-  // writes it out, and a restart re-reads the old file and prunes it again on the next send.
-  if (dirty) { try { await saveDb(); } catch (e) { console.error('push: could not save db.json', e.message); } }
+  // function at all (the rest-timer setTimeout, the Coach proposal hook), so a database that
+  // cannot take the write right now would turn the throw into an unhandled rejection and take the
+  // process down. A save that fails puts the rows back in memory (db/accounts.js), so the next
+  // send to them prunes them again.
+  if (dirty) { try { await saveDb(); } catch (e) { console.error('push: could not save the pruned subscriptions', e.message); } }
 }
 
 // Rest-timer alerts: client schedules on start/extend, cancels on skip or on-screen completion —
@@ -293,7 +288,10 @@ const routes = {
   },
 };
 
-function start() {
+async function start() {
+  vapid = await instanceKey('vapid', () => webpush.generateVAPIDKeys());
+  webpush.setVapidDetails(VAPID_SUBJECT, vapid.publicKey, vapid.privateKey);
+
   // The reads below wait on storage now, so one pass can outlast the interval; the next one is
   // skipped rather than run alongside it — two passes would both see a reminder as not yet sent.
   let busy = false;

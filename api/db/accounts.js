@@ -29,8 +29,9 @@ export class SaveUndone extends Error {
   constructor(cause) { super('an earlier save failed, and this change was undone with it: ' + cause.message); this.cause = cause; }
 }
 
-export function createAccountStore(pool) {
-  const db = { users: [], creds: [], subs: [], invites: [], deviceLinks: [] };
+// `db` is the object to fill: the server's own (storage.js), which every module holds on to.
+export function createAccountStore(pool, db = {}) {
+  for (const t of TABLES) db[t.list] = [];
   // list -> Map(key -> the JSON of the row as the database has it), in the database's order
   let saved = Object.fromEntries(TABLES.map(t => [t.list, new Map()]));
   let queue = Promise.resolve();

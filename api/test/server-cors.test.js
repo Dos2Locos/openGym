@@ -3,7 +3,7 @@
    preceded by a CORS preflight. #329 was a proxy in front that answered that preflight itself;
    these pin what openGym's own answer looks like, so a regression here is never the cause.
    Real server.js in a child. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -21,7 +21,7 @@ async function startServer(t) {
   fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [], creds: [], subs: [], invites: [] }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'https://gym.example.com', RP_ID: 'gym.example.com' }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'https://gym.example.com', RP_ID: 'gym.example.com' }
   });
   let log = '';
   child.stdout.on('data', d => log += d);

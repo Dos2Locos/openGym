@@ -2,7 +2,7 @@
    rules that make a second way into an account safe to offer. Real server.js in a child, the
    same harness as server-pairing.test.js. Every test talks from its own X-Forwarded-For address
    (TRUST_PROXY=1), so one test's failures never pause another's. */
-import { test, before } from 'node:test';
+import { pgTest as test, pgBefore as before, serverDb, storedDb } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -73,7 +73,7 @@ async function startServer(t, { env = {}, users = [], creds = [], invites = [] }
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
     env: {
-      ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN, RP_ID: 'localhost',
+      ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN, RP_ID: 'localhost',
       PASSWORD_LOGIN: '1', TRUST_PROXY: '1', INVITE_ONLY: '', ADMIN_UIDS: '', AUDIT_LOG: '1', ...env
     }
   });
@@ -94,7 +94,7 @@ async function startServer(t, { env = {}, users = [], creds = [], invites = [] }
     const setCookie = r.headers.getSetCookie().find(c => c.startsWith('gymsid=') && !c.startsWith('gymsid=;'));
     return { status: r.status, body: await r.json(), headers: r.headers, cookie: setCookie ? setCookie.split(';')[0] : null };
   };
-  h.db = () => JSON.parse(fs.readFileSync(path.join(dataDir, 'db.json'), 'utf8'));
+  h.db = async () => (await storedDb(dataDir));
   h.audit = () => { try { return fs.readFileSync(path.join(dataDir, 'audit.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); } catch { return []; } };
   return h;
 }
@@ -303,7 +303,7 @@ test('registration with a password: policy, unique names among password holders,
   const r = await reg({ name: 'Cleo', password: GOOD, code: 'invite1' });
   assert.equal(r.status, 200);
   assert.ok(r.cookie);
-  const db = h.db();
+  const db = await h.db();
   const cleo = db.users.find(u => u.name === 'Cleo');
   assert.match(cleo.pw.h, /^\$scrypt\$v=1\$ln=15,r=8,p=1\$/);
   assert.equal(JSON.stringify(db).includes(GOOD), false, 'the password itself is never stored');
@@ -356,7 +356,7 @@ test('changing a password takes the current one and signs out every other sessio
   assert.equal(wrong.body.code, 'current-wrong');
   const r = await h.req('POST', '/api/account/password', { body: { next, current: GOOD }, cookie: a, ip });
   assert.equal(r.status, 200);
-  assert.equal(h.db().users[0].sv, 1);
+  assert.equal((await h.db()).users[0].sv, 1);
   assert.equal((await h.req('GET', '/api/me', { cookie: b, ip })).status, 401, 'the other session ended');
   assert.equal((await h.req('GET', '/api/me', { cookie: r.cookie, ip })).status, 200, 'this one did not');
   assert.equal((await login(h, 'Ana', GOOD, ip)).status, 401);
@@ -435,7 +435,7 @@ test('the last way in is never removed', async t => {
   const both = await h.req('DELETE', '/api/account/password', { body: { current: GOOD }, cookie: `gymsid=${mintSession('u2')}`, ip });
   assert.equal(both.status, 200);
   assert.equal((await login(h, 'Bea', GOOD, ip)).status, 401);
-  assert.equal(h.db().users.find(u => u.id === 'u2').pw, undefined);
+  assert.equal((await h.db()).users.find(u => u.id === 'u2').pw, undefined);
   assert.ok(h.audit().some(e => e.ev === 'auth.password.remove' && e.uid === 'u2'));
   // Nothing left to remove: the same answer, no proof needed.
   assert.equal((await h.req('DELETE', '/api/account/password', { body: {}, cookie: `gymsid=${mintSession('u2')}`, ip })).status, 200);
@@ -456,7 +456,7 @@ test('removing the password needs proof made for it: the password itself or a pa
     const r = await h.req('DELETE', '/api/account/password', { body, cookie, ip });
     assert.equal(r.status, 403, JSON.stringify(body)?.slice(0, 60));
     assert.equal(r.body.code, code);
-    assert.ok(h.db().users[0].pw?.h, 'the password is still set');
+    assert.ok((await h.db()).users[0].pw?.h, 'the password is still set');
   };
   await refused(undefined, 'current-required');
   await refused({}, 'current-required');
@@ -478,7 +478,7 @@ test('removing the password needs proof made for it: the password itself or a pa
 
   const r = await h.req('DELETE', '/api/account/password', { body: await stepUp(key), cookie, ip });
   assert.equal(r.status, 200);
-  assert.equal(h.db().users[0].pw, undefined);
+  assert.equal((await h.db()).users[0].pw, undefined);
   assert.equal((await login(h, 'Ana', GOOD, ip)).status, 401);
   assert.ok(h.audit().some(e => e.ev === 'auth.password.remove' && e.uid === 'u1'));
   // Existing sessions are left alone.
@@ -497,7 +497,7 @@ test('wrong passwords given to remove the password count toward the same pause a
   assert.ok(h.audit().some(e => e.ev === 'auth.password.locked' && e.uid === 'u1'));
   assert.equal((await login(h, 'Ana', GOOD, '198.51.100.150')).status, 429);
   assert.equal((await h.req('DELETE', '/api/account/password', { body: { current: GOOD }, cookie, ip: '198.51.100.151' })).status, 429);
-  assert.ok(h.db().users[0].pw?.h);
+  assert.ok((await h.db()).users[0].pw?.h);
 });
 
 test('an admin reset: a one-time code that ends the old password, works once, and expires', async t => {
@@ -519,7 +519,7 @@ test('an admin reset: a one-time code that ends the old password, works once, an
   const { code } = issued.body;
   assert.match(code, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
   assert.ok(issued.body.expires > Date.now() + 23 * 3600000);
-  const stored = h.db().users.find(u => u.id === 'u1');
+  const stored = (await h.db()).users.find(u => u.id === 'u1');
   assert.equal(JSON.stringify(stored).includes(code), false, 'only a hash of the code is kept');
   assert.equal(stored.pw, undefined);
   // The old password and the old session are both gone.
@@ -580,7 +580,7 @@ test('a pending reset keeps the name: nobody can take it until the code is used 
   const r = await h.req('POST', '/api/login/password-reset', { body: { name: 'Ana', code, next: 'a brand new passphrase' }, ip });
   assert.equal(r.status, 200);
   assert.equal((await login(h, 'ana', 'a brand new passphrase', ip)).status, 200);
-  assert.equal(h.db().users.filter(u => u.pw && u.name.trim().toLowerCase() === 'ana').length, 1);
+  assert.equal((await h.db()).users.filter(u => u.pw && u.name.trim().toLowerCase() === 'ana').length, 1);
 
   // An expired code holds nothing: that name is free.
   assert.equal((await h.req('POST', '/api/register/password', { body: { name: 'cleo', password: GOOD }, ip })).status, 200);
@@ -595,7 +595,7 @@ test('registering a name while its reset code is redeemed leaves one password ho
   ]);
   assert.equal(redeem.status, 200);
   assert.equal(reg.status, 409);
-  const holders = h.db().users.filter(u => u.pw && u.name.toLowerCase() === 'bob');
+  const holders = (await h.db()).users.filter(u => u.pw && u.name.toLowerCase() === 'bob');
   assert.deepEqual(holders.map(u => u.id), ['u1']);
   assert.equal((await login(h, 'Bob', 'a brand new passphrase', '198.51.100.244')).status, 200);
 });

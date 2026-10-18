@@ -3,7 +3,7 @@
    rang for a rest timed on the desktop. The subscriptions here have private endpoints: the send
    path refuses and prunes each one it would have contacted, without opening a socket, so what is
    left in db.json says which ones it tried. Real server.js in a child. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb, storedDb } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -34,7 +34,7 @@ async function startServer(t, subs) {
   fs.writeFileSync(path.join(dataDir, 'state-u_test_1.json'), JSON.stringify({ _rev: 1, lang: 'en', workouts: [], routines: [] }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', AUDIT_LOG: '0', REMINDER_TICK_MS: '100000' }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', AUDIT_LOG: '0', REMINDER_TICK_MS: '100000' }
   });
   const h = { api: '', dataDir, log: '' };
   child.stdout.on('data', d => h.log += d);
@@ -52,7 +52,7 @@ async function restOn(h, deviceId) {
   });
   assert.equal(r.status, 200);
   await new Promise(res => setTimeout(res, 2500));   // fires at 1 s, then prunes what it tried
-  return JSON.parse(fs.readFileSync(path.join(h.dataDir, 'db.json'), 'utf8')).subs.map(s => s.endpoint).sort();
+  return (await storedDb(h.dataDir)).subs.map(s => s.endpoint).sort();
 }
 
 test('a rest on a device without a subscription rings no other device', async t => {

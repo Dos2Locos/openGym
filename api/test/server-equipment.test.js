@@ -1,6 +1,6 @@
 /* The equipment routes against a real server.js in a child (same harness as
    server-admin-delete.test.js): who may read, propose and manage, and what each answer is. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -30,7 +30,7 @@ async function startServer(t) {
   }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' },
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' },
   });
   const h = { log: '', dataDir };
   child.stdout.on('data', d => h.log += d);

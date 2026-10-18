@@ -2,7 +2,7 @@
    answer a flood of junk with a 400 and an audit row each, never a 429: a few thousand requests
    pushed every other row out of the AUDIT_MAX-capped log in seconds. And a signed-in session could
    mint pairing codes without limit, each one kept for five minutes. Real server.js in a child. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -29,7 +29,7 @@ async function startServer(t) {
   }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', AUDIT_LOG: '1' }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', AUDIT_LOG: '1' }
   });
   const h = { api: '', dataDir, log: '' };
   child.stdout.on('data', d => h.log += d);

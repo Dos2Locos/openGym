@@ -57,6 +57,21 @@ test('the server itself exits with that message when the database cannot be reac
   assert.doesNotMatch(out, /gym-api on :/);
 });
 
+test('the server will not start without DATABASE_URL, and says which variable is missing', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-pool-'));
+  const env = { ...process.env, PORT: '0', DATA_DIR: dir };
+  delete env.DATABASE_URL;
+  const child = spawn(process.execPath, ['server.js'], { cwd: API, stdio: ['ignore', 'pipe', 'pipe'], env });
+  let out = '';
+  child.stdout.on('data', d => out += d);
+  child.stderr.on('data', d => out += d);
+  const code = await new Promise(r => child.on('exit', r));
+  fs.rmSync(dir, { recursive: true, force: true });
+  assert.notEqual(code, 0);
+  assert.match(out, /cannot start: DATABASE_URL is not set/);
+  assert.match(out, /docs\/SELF_HOSTING\.md/);
+});
+
 test('connected: the connection settings leave the environment, and transactions commit or roll back', { skip: NEEDS_PG }, async () => {
   const db = await testDb();
   process.env.DATABASE_URL = db.url;

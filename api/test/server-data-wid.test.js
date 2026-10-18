@@ -2,7 +2,7 @@
    data directory went back in time (a restored backup, a write lost to a power cut) the same `_rev`
    names a different document, and a client quoting the id it last saw (`baseWid`) is refused
    instead of overwriting it. (QA 2026-10-06.) */
-import { test } from 'node:test';
+import { pgTest as test, serverDb, storedState, plantState } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -24,24 +24,23 @@ test('PUT /api/data: write ids, their ancestry, and a stale write id refused at 
   fs.writeFileSync(path.join(dataDir, 'secret'), SECRET, { mode: 0o600 });
   fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: [{ id: 'u1', name: 'One', created: new Date().toISOString() }], creds: [], subs: [], invites: [] }));
   const child = spawn(process.execPath, ['server.js'], { cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' } });
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' } });
   let log = '';
   child.stdout.on('data', d => log += d); child.stderr.on('data', d => log += d);
   t.after(() => { child.kill('SIGKILL'); fs.rmSync(dataDir, { recursive: true, force: true }); });
   const base = `http://127.0.0.1:${await boundPort(child, () => log)}`;
   const headers = { Cookie: `gymsid=${mintSession('u1')}`, 'Content-Type': 'application/json' };
   const put = async body => { const r = await fetch(`${base}/api/data`, { method: 'PUT', headers, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() }; };
-  const file = path.join(dataDir, 'state-u1.json');
 
   const a = await put({ state: { _ts: 1, workouts: [], routines: [] }, baseRev: 0 });
   assert.equal(a.status, 200);
-  const backup = fs.readFileSync(file, 'utf8');   // the nightly backup, at rev 1
+  const backup = await storedState(dataDir, 'u1');   // the nightly backup, at rev 1
   const b = await put({ state: { _ts: 2, workouts: [{ id: 'LegDay', d: '2026-10-01' }], routines: [] }, baseRev: 1, baseWid: a.body.wid });
   assert.equal(b.status, 200);
   assert.notEqual(b.body.wid, a.body.wid);
-  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8'))._wids, [a.body.wid]);
+  assert.deepEqual((await storedState(dataDir, 'u1'))._wids, [a.body.wid]);
   // restored, and another device writes rev 2 again
-  fs.writeFileSync(file, backup);
+  await plantState(dataDir, 'u1', backup);
   const other = await put({ state: { _ts: 3, workouts: [{ id: 'B', d: '2026-10-02' }], routines: [] }, baseRev: 1, baseWid: a.body.wid });
   assert.equal(other.status, 200);
   assert.equal(other.body.rev, 2);

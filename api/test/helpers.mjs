@@ -6,6 +6,7 @@
  * order. node:test runs each file in its own process, so one directory per file is enough.
  */
 import crypto from 'node:crypto';
+import { test as nodeTest, before as nodeBefore } from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -127,4 +128,64 @@ export async function testDb() {
       try { await c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); } finally { await c.end(); }
     }
   };
+}
+
+/* The server the tests spawn keeps its data in PostgreSQL. `serverDb(dataDir)` is the database for
+   one data directory: a test that starts a server twice over the same directory gets the same
+   database the second time, the way a real restart would. They are dropped when the test process
+   is done. The fixtures stay what they always were — db.json and state-<uid>.json in the data
+   directory — and the server imports them on its first start (db/legacy-import.js). */
+const serverDbs = new Map();
+let dropping = false;
+export async function serverDb(key = Symbol('db')) {
+  if (serverDbs.has(key)) return serverDbs.get(key).url;
+  const db = await testDb();
+  serverDbs.set(key, db);
+  if (!dropping) {
+    dropping = true;
+    process.once('beforeExit', async () => { for (const d of serverDbs.values()) await d.drop().catch(() => {}); });
+  }
+  return db.url;
+}
+
+/* `test` and `before` for files that start a server: skipped, with the warning NEEDS_PG prints,
+   when there is no database to give it. */
+export function pgTest(name, ...rest) {
+  const fn = rest.pop();
+  const opts = rest[0] || {};
+  return nodeTest(name, { ...opts, skip: opts.skip || NEEDS_PG }, fn);
+}
+export const pgBefore = fn => nodeBefore(async (...a) => { if (!NEEDS_PG) return fn(...a); });
+
+/* What the server has stored, in the shape the files had (db/legacy-export.js): `db` is db.json,
+   `states` a Map of uid -> state document, and so on. For assertions that used to read the files. */
+export async function readDb(url) {
+  const { default: pg } = await import('pg');
+  pg.types.setTypeParser(pg.types.builtins.INT8, v => Number(v));
+  const { exportData } = await import('../db/legacy-export.js');
+  const c = new pg.Client({ connectionString: url });
+  await c.connect();
+  try { return await exportData(c); } finally { await c.end(); }
+}
+/** One profile's stored document, or null. */
+export async function readStoredState(url, uid) {
+  return (await readDb(url)).states.get(uid) ?? null;
+}
+
+/** db.json as the server for `dataDir` has it now. */
+export async function storedDb(dataDir) { return (await readDb(await serverDb(dataDir))).db; }
+/** One profile's document as the server for `dataDir` has it now, or null. */
+export async function storedState(dataDir, uid) { return readStoredState(await serverDb(dataDir), uid); }
+/** Puts a document in place behind the server's back — what writing state-<uid>.json used to do. */
+export async function plantState(dataDir, uid, S) {
+  const { default: pg } = await import('pg');
+  const c = new pg.Client({ connectionString: await serverDb(dataDir) });
+  await c.connect();
+  try {
+    await c.query(`INSERT INTO athlete_state (user_id, rev, wid, doc) VALUES ($1, $2, $3, $4)
+      ON CONFLICT (user_id) DO UPDATE SET rev = EXCLUDED.rev, wid = EXCLUDED.wid, doc = EXCLUDED.doc, updated_at = now()`,
+      // A planted document gets a write id of its own when it brings none, so the server's
+      // state cache (keyed by revision and write id) sees it changed, as it saw a new mtime.
+      [uid, Number(S?._rev) || 0, typeof S?._wid === 'string' ? S._wid : 'planted-' + crypto.randomBytes(4).toString('hex'), JSON.stringify(S)]);
+  } finally { await c.end(); }
 }

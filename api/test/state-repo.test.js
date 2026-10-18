@@ -69,3 +69,27 @@ test('the cache serves the same document until the revision moves', opts, async 
   await st.tx('u1', tx => tx.write({ _rev: 2, _wid: 'b' }));
   assert.equal((await st.getCached('u1'))._rev, 2);
 });
+
+test('the cache holds at most `max` profiles, and the least recently read is the one dropped', opts, async t => {
+  const { pool } = await setup(t);
+  await pool.query(`INSERT INTO users (doc) SELECT jsonb_build_object('id', 'f' || n) FROM generate_series(1, 3) n`);
+  const st = createStateStore(pool, { max: 3 });
+  for (const uid of ['u1', 'f1', 'f2', 'f3']) await st.tx(uid, tx => tx.write({ _rev: 1, _wid: uid }));
+  await st.getCached('u1');
+  for (const uid of ['f1', 'f2']) await st.getCached(uid);
+  assert.ok(st.cache.has('u1'), 'three profiles fit');
+  await st.getCached('u1');               // read again: now the most recent
+  await st.getCached('f3');               // a fourth pushes the least recent (f1) out
+  assert.deepEqual([...st.cache.keys()].sort(), ['f2', 'f3', 'u1']);
+});
+
+test('an entry nobody has read for longer than the TTL is dropped', opts, async t => {
+  const { pool } = await setup(t);
+  const st = createStateStore(pool, { ttlMs: 100 });
+  await st.tx('u1', tx => tx.write({ _rev: 1 }));
+  await st.tx('u2', tx => tx.write({ _rev: 1 }));
+  await st.getCached('u1');
+  await new Promise(r => setTimeout(r, 150));
+  await st.getCached('u2');
+  assert.deepEqual([...st.cache.keys()], ['u2'], 'u1 aged out on the next read of anything');
+});
