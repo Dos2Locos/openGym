@@ -1,9 +1,8 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import * as coachConfig from '../coach/config.js';
 import { dropDeviceLinks } from '../device-link.js';
 import { INVITE_ONLY, PASSWORD_LOGIN } from '../config.js';
-import { db, saveDb, stateFile, readState, records, lastSyncOf } from '../storage.js';
+import { db, saveDb, getState, records, lastSyncOf } from '../storage.js';
 import { isAdmin, hasPassword } from '../accounts.js';
 import { json, readBody, text } from '../http.js';
 import { requireAdmin } from '../session.js';
@@ -16,8 +15,8 @@ const routes = {
   // One row per user, cheap enough for a personal instance (reads each state file once).
   'GET /api/admin/users': async (req, res) => {
     if (!requireAdmin(req, res)) return;
-    const users = db.users.map(u => {
-      const S = readState(u.id) || {};
+    const users = await Promise.all(db.users.map(async u => {
+      const S = (await getState(u.id)) || {};
       const workouts = records(S.workouts);
       const last = workouts[workouts.length - 1];
       return {
@@ -32,7 +31,7 @@ const routes = {
         // profiles apart), and only while the instance takes passwords at all.
         ...(PASSWORD_LOGIN ? { password: hasPassword(u), email: u.email || null } : {})
       };
-    });
+    }));
     json(res, 200, { users, invite_only: INVITE_ONLY, audit: AUDIT_ON, ...(PASSWORD_LOGIN ? { password_login: true } : {}), now: Date.now() });
   },
 
@@ -42,7 +41,7 @@ const routes = {
     const id = new URL(req.url, 'http://x').searchParams.get('id');
     const u = db.users.find(x => x.id === id);
     if (!u) return json(res, 404, { error: 'no such user' });
-    const S = readState(u.id) || {};
+    const S = (await getState(u.id)) || {};
     json(res, 200, {
       user: {
         id: u.id, name: u.name, created: u.created || null, disabled: !!u.disabled, admin: isAdmin(u), invitedBy: u.invitedBy || null,
@@ -100,13 +99,15 @@ const routes = {
     db.creds = (db.creds || []).filter(c => c.userId !== u.id);
     db.subs = (db.subs || []).filter(x => x.userId !== u.id);
     dropDeviceLinks(db, u.id);
-    presence.delete(u.id);
-    // The training history and any Coach credential of theirs, both outside db.json.
-    try { fs.unlinkSync(stateFile(u.id)); } catch { /* already gone */ }
-    try { coachConfig.clearProfileAuth(u.id); } catch { /* nothing stored */ }
-    // Their photos and videos — the one place a profile's folder under uploads/ is removed.
-    try { MEDIA.removeUser(u.id); } catch (e) { console.error('media: could not remove uploads of', u.id, e.message); }
+    // One save removes the account and, with it, everything stored against it: the training
+    // history, passkeys, push subscriptions, device links and the Coach's data (storage.js).
+    // Until it is through, nothing is gone — a failed save answers 500 with the account intact.
     await saveDb();
+    presence.delete(u.id);
+    try { coachConfig.clearProfileAuth(u.id); } catch { /* nothing stored */ }
+    // Their photos and videos — the one place a profile's folder under uploads/ is removed — only
+    // once the account's removal is saved, so a failed one leaves them where they were.
+    try { MEDIA.removeUser(u.id); } catch (e) { console.error('media: could not remove uploads of', u.id, e.message); }
     // Logged with the name, because the id is about to mean nothing to anyone reading this back.
     audit(req, 'admin.user.delete', { user: admin, msg: name });
     json(res, 200, { ok: true, id: u.id });

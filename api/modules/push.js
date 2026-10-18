@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import webpush from 'web-push';
 import { DATA, ORIGIN, SECURE } from '../config.js';
-import { db, saveDb, readStateCached } from '../storage.js';
+import { db, saveDb, getStateCached } from '../storage.js';
 import { json, readBody } from '../http.js';
 import { readSession } from '../session.js';
 import { isPrivateAddr } from '../ip.js';
@@ -265,7 +265,7 @@ const routes = {
   'POST /api/push/test': async (req, res) => {
     const user = readSession(req);
     if (!user) return json(res, 401, { error: 'not signed in' });
-    await sendPush(user.id, testPush(readStateCached(user.id)?.lang));
+    await sendPush(user.id, testPush((await getStateCached(user.id))?.lang));
     json(res, 200, { ok: true });
   },
 
@@ -280,7 +280,7 @@ const routes = {
     const n = typeof raw === 'number' || typeof raw === 'string' ? Number(raw) : NaN;
     if (!(n >= 1)) return json(res, 400, { error: 'seconds required' });
     const sec = Math.min(3600, Math.round(n));
-    scheduleRestTimer(user.id, deviceIdOf(body.deviceId), sec, readStateCached(user.id)?.lang);
+    scheduleRestTimer(user.id, deviceIdOf(body.deviceId), sec, (await getStateCached(user.id))?.lang);
     json(res, 200, { ok: true });
   },
 
@@ -294,14 +294,20 @@ const routes = {
 };
 
 function start() {
-  setInterval(() => {
-    for (const user of db.users) {
+  // The reads below wait on storage now, so one pass can outlast the interval; the next one is
+  // skipped rather than run alongside it — two passes would both see a reminder as not yet sent.
+  let busy = false;
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    // A copy: the list may change while a pass waits on a read.
+    for (const user of [...db.users]) {
       if (!db.subs.some(s => s.userId === user.id)) continue;
       // One user's state file is one user's problem: a shape this tick cannot read is logged and
       // skipped, not allowed to take the process — and everyone else's reminders — down with it.
       // PUT /api/data refuses the obvious shapes, but a file already on disk answers to nobody.
       try {
-        const S = readStateCached(user.id);
+        const S = await getStateCached(user.id);
         if (!S?.reminder?.on) continue;
         const now = userNow(S.reminder.tz || 'UTC');
         if (!now) continue;
@@ -322,6 +328,7 @@ function start() {
         console.error('reminder tick', user.id, e);
       }
     }
+    busy = false;
   // Checked every 10s (not 60s) — ticks aren't aligned to the top of the minute, so a 60s
   // interval could sit on your target minute for up to 59s before noticing. 10s caps that at ~9s.
   }, REMINDER_TICK_MS).unref();

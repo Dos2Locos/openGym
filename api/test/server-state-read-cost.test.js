@@ -158,7 +158,7 @@ test('the poll really is reading through the stat cache', async t => {
 
 // The other two sites want `lang` for a push payload, which nothing outside the push service can
 // observe — so they are pinned here, at the only place that can see them: the source.
-test('the three hot-path state reads all go through readStateCached', () => {
+test('the three hot-path state reads never parse the whole document again', () => {
   // The sync routes and the push routes, each in its own module (modules/*.js).
   const src = ['sync.js', 'push.js'].map(f => fs.readFileSync(path.join(API, 'modules', f), 'utf8')).join('\n');
   // Every route is one `'METHOD /path': async (req, res) => {` entry in the routes object, so a
@@ -169,14 +169,16 @@ test('the three hot-path state reads all go through readStateCached', () => {
     const end = src.indexOf("\n  '", at + 1);
     return src.slice(at, end === -1 ? undefined : end);
   };
+  // The revision poll reads the revision and nothing else (storage.js getStateRev).
+  assert.match(handler('GET /api/data/rev'), /getStateRev\(user\.id\)/);
   for (const key of ['GET /api/data/rev', 'POST /api/push/test', 'POST /api/push/rest-timer']) {
-    const body = handler(key);
-    assert.match(body, /readStateCached\(user\.id\)/, `${key} should read through the cache`);
-    assert.doesNotMatch(body, /readState\(user\.id\)/, `${key} parses the whole document again`);
+    assert.doesNotMatch(handler(key), /getState(Strict)?\(user\.id\)/, `${key} parses the whole document again`);
+  }
+  for (const key of ['POST /api/push/test', 'POST /api/push/rest-timer']) {
+    assert.match(handler(key), /getStateCached\(user\.id\)/, `${key} should read through the cache`);
   }
   // GET /api/data hands out the document itself and PUT compares against it — both want the real
-  // thing, uncached.
-  // (readStateStrict: a file that cannot be read is a 503, not an empty profile.)
-  assert.match(handler('GET /api/data'), /readStateStrict\(user\.id\)/);
-  assert.match(handler('PUT /api/data'), /readStateStrict\(user\.id\)/);
+  // thing, uncached. (Strict: a document that cannot be read is a 503, not an empty profile.)
+  assert.match(handler('GET /api/data'), /getStateStrict\(user\.id\)/);
+  assert.match(handler('PUT /api/data'), /stateTx\(user\.id,[\s\S]*await tx\.read\(\)/);
 });
