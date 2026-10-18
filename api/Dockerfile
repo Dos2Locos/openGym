@@ -57,6 +57,8 @@ RUN npm ci --omit=dev --omit=optional && npm cache clean --force
 COPY *.js ./
 COPY modules ./modules
 COPY db ./db
+# The way back to the file layout (docs/SELF_HOSTING.md), run inside this container.
+COPY scripts/export-json.mjs ./scripts/
 COPY coach ./coach
 ENV NODE_ENV=production
 ENV PORT=3000

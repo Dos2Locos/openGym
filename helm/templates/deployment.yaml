@@ -5,8 +5,8 @@ metadata:
   labels:
     {{- include "helm.labels" . | nindent 4 }}
 spec:
-  # One writer: the API's data is JSON files on a ReadWriteOnce volume. Recreate, so the old pod
-  # lets go of the volume before the new one mounts it.
+  # One server per database (the API refuses a second one), and the data PVC is ReadWriteOnce.
+  # Recreate, so the old pod lets go of both before the new one starts.
   replicas: 1
   strategy:
     type: Recreate
@@ -45,6 +45,23 @@ spec:
                 name: {{ include "helm.fullname" . }}-api
             - secretRef:
                 name: {{ include "helm.fullname" . }}-api
+          env:
+            {{- if .Values.database.existingSecret }}
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.database.existingSecret }}
+                  key: {{ .Values.database.existingSecretKey }}
+            {{- else if include "helm.bundledDatabase" . }}
+            # The password stays in its Secret; the URL is put together from it ($(VAR) expansion).
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "helm.postgresqlSecret" . }}
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: "postgres://{{ .Values.postgresql.auth.username }}:$(POSTGRES_PASSWORD)@{{ include "helm.fullname" . }}-postgresql:5432/{{ .Values.postgresql.auth.database }}"
+            {{- end }}
           ports:
             - name: api
               containerPort: {{ .Values.api.service.port }}

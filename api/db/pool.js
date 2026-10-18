@@ -4,7 +4,8 @@
 // variable is missing, which host did not answer, which version it found. The password is never
 // part of any of it — every message names the target through describeTarget(), which drops it.
 //
-// Once the pool has read the connection settings, DATABASE_URL and every PG* variable are removed
+// Once the pool has read the connection settings, DATABASE_URL, every PG* variable and
+// POSTGRES_PASSWORD (what the Kubernetes manifests build the URL from) are removed
 // from this process's environment. Nothing else in the server needs them, and a child process that
 // inherited the environment by mistake (a Coach runtime, see coach/adapters/spawn.js) would carry
 // the database's password with it.
@@ -42,7 +43,7 @@ const transient = e => TRANSIENT.has(e?.code) || /terminated|timeout|Connection 
 export class StartupError extends Error {}
 
 function scrubEnv() {
-  for (const k of Object.keys(process.env)) if (k === 'DATABASE_URL' || /^PG[A-Z]/.test(k)) delete process.env[k];
+  for (const k of Object.keys(process.env)) if (k === 'DATABASE_URL' || k === 'POSTGRES_PASSWORD' || /^PG[A-Z]/.test(k)) delete process.env[k];
 }
 
 /**

@@ -1,0 +1,86 @@
+# The database: PostgreSQL 17, one pod with its own volume, reachable only inside the namespace.
+# Its password comes from the opengym-db Secret, which kustomization.yaml generates from
+# postgres.env (copy postgres.env.example, set a long random password; the file is gitignored).
+# Back it up with pg_dump, never by copying the volume while it runs
+# (docs/SELF_HOSTING_KUBERNETES.md).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: opengym-postgres
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 5Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: opengym-postgres
+spec:
+  selector:
+    app: opengym-postgres
+  ports:
+    - name: postgresql
+      port: 5432
+      targetPort: postgresql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  labels:
+    app: opengym-postgres
+  name: opengym-postgres
+spec:
+  replicas: 1
+  serviceName: opengym-postgres
+  selector:
+    matchLabels:
+      app: opengym-postgres
+  template:
+    metadata:
+      labels:
+        app: opengym-postgres
+    spec:
+      containers:
+        - name: postgresql
+          image: postgres:17-alpine
+          imagePullPolicy: IfNotPresent
+          env:
+            - name: POSTGRES_USER
+              value: opengym
+            - name: POSTGRES_DB
+              value: opengym
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: opengym-db
+                  key: POSTGRES_PASSWORD
+            # A subdirectory: the volume's root may hold lost+found, which initdb refuses.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - containerPort: 5432
+              name: postgresql
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "opengym", "-d", "opengym"]
+            periodSeconds: 5
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "opengym", "-d", "opengym"]
+            initialDelaySeconds: 30
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+          resources:
+            requests:
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: opengym-postgres

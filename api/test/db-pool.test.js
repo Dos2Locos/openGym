@@ -76,10 +76,12 @@ test('connected: the connection settings leave the environment, and transactions
   const db = await testDb();
   process.env.DATABASE_URL = db.url;
   process.env.PGPASSWORD = 'x';
+  process.env.POSTGRES_PASSWORD = 'x';
   const pool = await connect({ log: quiet });
   try {
     assert.equal(process.env.DATABASE_URL, undefined);
     assert.equal(process.env.PGPASSWORD, undefined);
+    assert.equal(process.env.POSTGRES_PASSWORD, undefined);
     await pool.query('CREATE TABLE t (n int)');
     await withTx(pool, c => c.query('INSERT INTO t VALUES (1)'));
     await assert.rejects(withTx(pool, async c => { await c.query('INSERT INTO t VALUES (2)'); throw new Error('no'); }), /no/);

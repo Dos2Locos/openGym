@@ -1,6 +1,6 @@
 # openGym Helm chart. Mirrors kubernetes/ (the plain manifests); docs/SELF_HOSTING_KUBERNETES.md
-# explains the choices. Always one replica: the API keeps its data in JSON files on one volume,
-# so a second pod would be a second writer.
+# explains the choices. Always one replica: the API holds the accounts in memory between writes and
+# refuses to start beside another server on the same database, so a second pod would only crash.
 
 imagePullSecrets: []
 nameOverride: ""
@@ -32,7 +32,9 @@ service:
 # The PVC is kept on `helm uninstall` (helm.sh/resource-policy: keep). Delete it by hand
 # if you really mean to.
 persistence:
-  # Accounts, passkeys, per-user state, session secret, uploads. BACK THIS UP.
+  # The session secret and uploads (photos and videos of custom exercises). BACK THIS UP, with a
+  # pg_dump of the database. An instance from before PostgreSQL also has its old files here: they
+  # are imported on the first start with an empty database, then left as they were.
   data:
     existingClaim: ""        # use a PVC you already have instead of creating one
     storageClass: ""         # "" = cluster default
@@ -86,6 +88,39 @@ certificate:
     enabled: true
     gatewayNamespace: envoy-gateway-system
 
+# Where the API keeps its data: PostgreSQL 17 or later. The bundled one (postgresql below) unless
+# one of these points elsewhere — either turns the bundled one off.
+database:
+  url: ""                    # postgres://user:password@host:5432/opengym (goes into the api Secret)
+  existingSecret: ""         # or a Secret of yours that holds the URL…
+  existingSecretKey: DATABASE_URL   # …under this key
+
+# The bundled PostgreSQL: one StatefulSet pod with its own PVC, reachable only inside the cluster.
+postgresql:
+  enabled: true
+  image:
+    repository: postgres
+    tag: 17-alpine
+    pullPolicy: IfNotPresent
+  auth:
+    username: opengym
+    database: opengym
+    # Generated (32 letters and digits) on the first install and kept on upgrades. A password of
+    # your own must be URL-safe: it is written into DATABASE_URL as it is.
+    password: ""
+    existingSecret: ""       # a Secret of yours with the password under POSTGRES_PASSWORD
+  # Kept on `helm uninstall` (helm.sh/resource-policy: keep), like the data PVC.
+  persistence:
+    existingClaim: ""
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+    size: 5Gi
+  resources:
+    requests:
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
 nodeSelector: {}
 
 tolerations: []
@@ -108,6 +143,11 @@ api:
   # An empty value is left out, so the app default applies. PORT comes from api.service.port.
   env:
     DATA_DIR: /data
+    # On a first install the database pod may still be pulling its image when the API starts;
+    # two minutes rather than the default 30 s spares a restart or two.
+    DATABASE_CONNECT_TIMEOUT_MS: "120000"
+    DATABASE_POOL_MAX: ""    # default 10
+    LEGACY_IMPORT: ""        # "ignore", see docs/SELF_HOSTING.md
     RP_ID: opengym.example.com
     ORIGIN: https://opengym.example.com
     RP_NAME: openGym
@@ -136,7 +176,7 @@ api:
     COACH_JOB_TIMEOUT_MS: ""
   # Rendered into the Secret. Same rule: empty = left out.
   secretEnv:
-    ADMIN_UIDS: ""           # comma-separated user ids from db.json
+    ADMIN_UIDS: ""           # comma-separated user ids (the admin console shows them)
   livenessProbe:
     httpGet:
       path: /api/health

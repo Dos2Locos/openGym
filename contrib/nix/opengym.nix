@@ -18,6 +18,10 @@ let
 
   packages = cfg.package;
 
+  # The local database over its Unix socket, as the `opengym` system user: peer authentication,
+  # so no password exists to leak into the Nix store or the environment.
+  localDatabaseUrl = "postgresql:///opengym?host=/run/postgresql";
+
   apiEnv = lib.filterAttrs (_: v: v != null) {
     PORT = toString cfg.apiPort;
     DATA_DIR = cfg.dataDir;
@@ -33,10 +37,11 @@ let
     AUDIT_IP = cfg.auditIp;
     VAPID_SUBJECT = if cfg.vapidSubject != "" then cfg.vapidSubject else null;
     ADMIN_UIDS = if cfg.adminUids != "" then cfg.adminUids else null;
+    DATABASE_URL = if cfg.database.createLocally then localDatabaseUrl else null;
   };
 
-  # Hardening shared by the API and MCP units. The MCP server reads the same data files,
-  # so it gets the same sandbox.
+  # Hardening shared by the API and MCP units. Both reach the same database, so the MCP
+  # server gets the same sandbox.
   serviceHardening = {
     NoNewPrivileges = true;
     ProtectSystem = "strict";
@@ -92,7 +97,11 @@ in
     dataDir = lib.mkOption {
       type = lib.types.path;
       default = "/var/lib/opengym";
-      description = "Persistent data directory (db.json, state files, secrets).";
+      description = ''
+        Persistent data directory: the session secret and uploaded photos and videos. The rest
+        lives in PostgreSQL (see database). An instance from before PostgreSQL also has its
+        db.json and state files here; they are imported on the first start, then left as they were.
+      '';
     };
 
     apiPort = lib.mkOption {
@@ -173,6 +182,20 @@ in
       description = "VAPID subject for push notifications (defaults to ORIGIN).";
     };
 
+    database = {
+      createLocally = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = ''
+          Run PostgreSQL (17) on this machine through services.postgresql, with an `opengym`
+          database owned by the `opengym` user, reached over its Unix socket with peer
+          authentication — no password anywhere. Set to false to use a PostgreSQL of your own:
+          then give DATABASE_URL in environmentFile (not in environment, which ends up in the
+          world-readable Nix store with its password).
+        '';
+      };
+    };
+
     environment = lib.mkOption {
       type = lib.types.attrsOf lib.types.str;
       default = { };
@@ -238,7 +261,7 @@ in
         type = lib.types.nullOr lib.types.str;
         default = null;
         description = ''
-          The openGym user ID (from db.json "users"[].id) the MCP server serves.
+          The openGym user ID (shown on the admin console's user page) the MCP server serves.
           When null, the server auto-picks when exactly one user exists; with multiple
           users this option must be set. Use the `environment` escape hatch for the
           same effect.
@@ -264,6 +287,17 @@ in
           message = "services.opengym.nginx.hostName must be set when services.opengym.nginx.enable is true.";
         }
         {
+          assertion = !(cfg.enable && cfg.database.createLocally)
+            || lib.versionAtLeast config.services.postgresql.package.version "17";
+          message = ''
+            openGym needs PostgreSQL 17 or later, and services.postgresql here is
+            ${config.services.postgresql.package.version}. On a machine with no PostgreSQL data yet, set
+            services.postgresql.package = pkgs.postgresql_17. With an existing cluster, upgrade it first
+            (https://nixos.org/manual/nixos/stable/#module-services-postgres-upgrading), or set
+            services.opengym.database.createLocally = false and give DATABASE_URL in environmentFile.
+          '';
+        }
+        {
           assertion = !cfg.nginx.enableACME || cfg.nginx.enable;
           message = "services.opengym.nginx.enable must be true to use services.opengym.nginx.enableACME.";
         }
@@ -284,9 +318,24 @@ in
             "d ${cfg.dataDir} 0750 opengym opengym - -"
           ];
 
+          # The version is not chosen here: services.postgresql picks one from system.stateVersion,
+          # and changing it under a cluster that already exists needs an upgrade of its data
+          # (pg_upgrade). The assertion below asks for 17 or later instead.
+          services.postgresql = lib.mkIf cfg.database.createLocally {
+            enable = true;
+            ensureDatabases = [ "opengym" ];
+            ensureUsers = [
+              {
+                name = "opengym";
+                ensureDBOwnership = true;
+              }
+            ];
+          };
+
           systemd.services.opengym-api = {
             description = "openGym API server";
-            after = [ "network.target" ];
+            after = [ "network.target" ] ++ lib.optional cfg.database.createLocally "postgresql.service";
+            requires = lib.optional cfg.database.createLocally "postgresql.service";
             wantedBy = [ "multi-user.target" ];
             environment = cfg.environment // apiEnv;
             serviceConfig = lib.mkMerge [
@@ -314,17 +363,19 @@ in
 
           systemd.services.opengym-mcp = lib.mkIf cfg.mcp.enable {
             description = "openGym MCP server";
-            after = [ "network.target" ];
+            after = [ "network.target" ] ++ lib.optional cfg.database.createLocally "postgresql.service";
             wantedBy = [ "multi-user.target" ];
-            environment = {
-              # The MCP server reads OPENGYM_DATA (not DATA_DIR) to locate the data files.
-              OPENGYM_DATA = cfg.dataDir;
+            # The MCP server reads the same database, in read-only transactions. With a database of
+            # your own, give OPENGYM_DATABASE_URL in services.opengym.environmentFile.
+            environment = lib.optionalAttrs cfg.database.createLocally {
+              OPENGYM_DATABASE_URL = localDatabaseUrl;
             } // lib.optionalAttrs (cfg.mcp.uid != null) {
               OPENGYM_UID = cfg.mcp.uid;
             };
             serviceConfig = lib.mkMerge [
               {
                 ExecStart = "${packages.opengym-mcp}/bin/opengym-mcp";
+                EnvironmentFile = lib.mkIf (cfg.environmentFile != "") cfg.environmentFile;
                 StandardInput = "null";
                 StandardOutput = "journal";
                 User = "opengym";

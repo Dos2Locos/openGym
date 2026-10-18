@@ -30,8 +30,9 @@ function copied() {
 
 test('every module server.js needs is copied into the image', () => {
   const inImage = copied();
-  const needed = new Set(['server.js']);
-  const queue = ['server.js'];
+  // The export script is run inside the container (docs/SELF_HOSTING.md): it and what it imports.
+  const needed = new Set(['server.js', 'scripts/export-json.mjs']);
+  const queue = ['server.js', 'scripts/export-json.mjs'];
   while (queue.length) {
     const f = queue.shift();
     for (const dep of relImports(f, read(f))) {
