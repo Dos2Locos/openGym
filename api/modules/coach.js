@@ -2,10 +2,13 @@ import * as coachJobs from '../coach/jobs.js';
 import { coachRoutes } from '../coach/routes.js';
 import { startCadence } from '../coach/cadence.js';
 import { startWarmup } from '../coach/warmup.js';
-import { db } from '../storage.js';
+import { db, getState, listStateUsers } from '../storage.js';
 import { json, readBody } from '../http.js';
 import { readSession, requireAdmin } from '../session.js';
 import { sendPush, userNow } from './push.js';
+
+// The Coach reads profiles' documents the way every other part of the server does.
+coachJobs.useStateSource({ get: getState, list: listStateUsers });
 
 const routes = {
   /* ---------- AI Coach ---------- */

@@ -4,9 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { tempData } from './helpers.mjs';
+import { tempData, fileStateSource } from './helpers.mjs';
 
-tempData();
+const DIR = tempData();
 const cfg = await import('../coach/config.js');
 const { coachRoutes } = await import('../coach/routes.js');
 
@@ -164,6 +164,7 @@ test('the disclosure names the provider and the same five categories the payload
 test('a debrief is enqueued as its own kind, and the cohort routes gate on the admin switch and the opt-in', async () => {
   fresh({ community: false });
   const jobs = await import('../coach/jobs.js');
+  jobs.useStateSource(fileStateSource(DIR));
   const { writeState, sampleState } = await import('./helpers.mjs');
   const { forcePrivilegeVerdict } = await import('../coach/adapters/spawn.js');
   forcePrivilegeVerdict({ ok: true, dropped: false, why: 'pinned by the test suite' });

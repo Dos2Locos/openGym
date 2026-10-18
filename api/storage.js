@@ -169,6 +169,11 @@ function readStateCached(uid) {
 const getState = async uid => readState(uid);
 const getStateStrict = async uid => readStateStrict(uid);
 const getStateCached = async uid => readStateCached(uid);
+// Every profile that has synced a document.
+async function listStateUsers() {
+  try { return fs.readdirSync(DATA).filter(f => /^state-[a-zA-Z0-9_-]+\.json$/.test(f)).map(f => f.slice(6, -5)); }
+  catch { return []; }
+}
 // Only the revision and the write id: what GET /api/data/rev answers with.
 async function getStateRev(uid) {
   const S = readStateCached(uid);
@@ -210,5 +215,5 @@ async function stateTx(uid, fn) {
 export {
   SECRET, db, saveDb, atomicWrite, stateFile, notePull, lastSyncOf, readState, readStateStrict,
   UNREADABLE, forClient, record, records, readStateCached, stateCache,
-  getState, getStateStrict, getStateCached, getStateRev, stateTx
+  getState, getStateStrict, getStateCached, getStateRev, stateTx, listStateUsers
 };

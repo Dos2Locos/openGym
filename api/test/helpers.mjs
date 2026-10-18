@@ -50,6 +50,14 @@ export function tempData() {
   return dir;
 }
 
+/** Where the Coach reads profiles' documents from in a test: the state files of `dir`. */
+export function fileStateSource(dir) {
+  return {
+    async get(uid) { try { return JSON.parse(fs.readFileSync(path.join(dir, 'state-' + uid + '.json'), 'utf8')); } catch { return null; } },
+    async list() { return fs.readdirSync(dir).filter(f => /^state-[a-zA-Z0-9_-]+\.json$/.test(f)).map(f => f.slice(6, -5)); }
+  };
+}
+
 export function writeState(dir, uid, S) {
   fs.writeFileSync(path.join(dir, 'state-' + uid + '.json'), JSON.stringify(S));
 }
