@@ -229,15 +229,17 @@ server.
 - Native NixOS module (GitLab !83) and Azure deployment (!35) only if someone maintains them;
   Arabic and right-to-left (GitLab !36) (shipped in v1.3.9)
 
-## Later: database storage
+## Done: database storage (PostgreSQL)
 
-**The one compatibility break.** Storage moves from one JSON file per profile to a database (#191):
-tables for workouts, sets, routines, weigh-ins, custom exercises, favourites, credentials, push
-subscriptions and Coach data; an idempotent migration on first start; the old files kept until the
-admin removes them. The state file stays the import/export and backup format, and the revision/merge
-contract from v1.3.6 stays the client contract. Which database is decided in the issue: embedded by
-default so `docker compose up` stays one line, a server database as an option (Discord
-"Postgres/SQLite"). It gets a version number once the work starts, and nothing else rides on that release.
+**The one compatibility break.** The server keeps its data in PostgreSQL 17 instead of one JSON file
+per profile (#191): accounts, credentials, push subscriptions, each profile's synced document, the
+activity log, equipment types and the Coach's data. An instance with files moves over by itself on
+the first start, in one checked transaction, and the old files are left as they were; a script
+writes the database back out as those files, for going back. The revision/merge contract from
+v1.3.6 is unchanged for every client. Unlike the plan in #191, it is a server database rather than
+an embedded one — `docker compose up` brings a `db` service with it — and a profile's document is
+stored whole for now; tables for workouts and sets come with the professional dashboards that need
+them (docs/dev/PROFESSIONAL_PLATFORM.md, B4c).
 
 ## How things move
 

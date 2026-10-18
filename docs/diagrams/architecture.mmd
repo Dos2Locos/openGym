@@ -5,7 +5,8 @@ flowchart TB
         direction TB
         web["web<br/>nginx: serves the app<br/>and exercise media,<br/>proxies /api"]
         api["api<br/>Node + WebAuthn"]
-        data[("./data<br/>JSON files")]
+        db[("PostgreSQL<br/>accounts, training,<br/>activity log")]
+        data[("./data<br/>session key, uploads")]
         mcp["MCP server<br/>optional, read-only"]
     end
 
@@ -13,6 +14,7 @@ flowchart TB
 
     phone -- HTTPS --> web
     web -- /api --> api
+    api --> db
     api --> data
-    data -.-> mcp
+    db -. read-only .-> mcp
     api -. coach only .-> ai

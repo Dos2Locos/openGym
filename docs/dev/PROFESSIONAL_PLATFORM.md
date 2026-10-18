@@ -17,7 +17,7 @@ Estado: `pendiente` → `propuesta` (cambio creado) → `en curso` → `hecha` (
 | ID | Cambio OpenSpec              | Vía | Depende de     | Estado    |
 |----|------------------------------|-----|----------------|-----------|
 | B1 | `console-admin-redesign`     | B   | —              | hecha     |
-| B2 | `server-modules-postgres`    | B   | —              | pendiente |
+| B2 | `server-modules-postgres`    | B   | —              | en curso  |
 | A1 | `per-set-prescription`       | A   | —              | pendiente |
 | A2 | `rehab-self-managed`         | A   | (A1 recomend.) | pendiente |
 | B3 | `professional-roles-consent` | B   | B1, B2         | pendiente |
@@ -91,12 +91,12 @@ Tareas sueltas que no son un cambio:
 - **Roles**: solo `isAdmin` (`api/server.js:150`, `user.admin` o `ADMIN_UIDS`). No hay relación
   entre usuarios.
 - **Datos**: `db.json` en memoria y síncrono (`db.users` ×32, `saveDb()` ×32 en `server.js`) y un
-  `state-<uid>.json` por usuario, escrito por su cliente con `_rev` y 409 en conflicto
-  (`api/server.js:2198` en adelante).
+  `state-<uid>.json` por usuario, escrito por su cliente con `_rev` y 409 en conflicto. Desde B2,
+  PostgreSQL con `api/` dividido en módulos (`openspec/changes/server-modules-postgres`).
 - **Otros lectores de `DATA_DIR`**: `api/coach/jobs.js` (su propio `readState`),
   `api/equipment.js`, `api/media.js`, `mcp/src/state.js`. Todos deben pasar por la nueva capa.
-- **Privacidad**: `GET /api/admin/user` devuelve el historial completo aunque el texto de la
-  página diga que solo se muestran recuentos.
+- **Privacidad**: `GET /api/admin/user` devolvía el historial completo aunque la página dijera que
+  solo mostraba recuentos. Corregido en B1: ahora solo devuelve metadatos y recuentos.
 - **Series**: `docs/dev/SET_TYPES.md`. Existen `type: 'dropset' | 'restpause'` (con `drops[]` /
   `clusters[]`), `failure: true` como eje propio, `rir`/`rpe` registrados, pirámide
   (`pyramid`) y back-off (`lib/backoff.js`). El intensificador se planifica por ejercicio

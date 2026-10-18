@@ -44,7 +44,7 @@ on your phone, synced across your devices, behind your own passkey login.
 ## Why openGym
 
 Most workout apps keep your data on their servers, push you towards a subscription, or vanish
-when the company does. openGym runs on your own box, keeps your data in a folder you control, and
+when the company does. openGym runs on your own box, keeps your data in a database and a folder you control, and
 is yours to fork. It still behaves like a modern app: installable on the home screen, passkey
 sign-in, works offline, syncs between your phone and your laptop.
 
@@ -131,6 +131,8 @@ You need [Docker](https://docs.docker.com/get-docker/) with Compose.
 git clone https://github.com/DuarteSantos8/openGym
 cd openGym
 cp .env.example .env
+# the database password: required, random, never typed by anyone
+sed -i.bak "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
 docker compose pull      # prebuilt images, amd64 + arm64 (skip this to build from source)
 docker compose up -d
 ```
@@ -154,6 +156,8 @@ Traefik and nginx, and there are separate guides for
 
 | Variable | What it does | Default |
 |---|---|---|
+| `POSTGRES_PASSWORD` | Password of the bundled PostgreSQL (`db` service). Required | *(none)* |
+| `DATABASE_URL` | A PostgreSQL 17+ of your own instead of the bundled one | built from `POSTGRES_PASSWORD` |
 | `RP_ID` | Hostname passkeys are bound to | `localhost` |
 | `ORIGIN` | Full URL the app is served from | `http://localhost:8080` |
 | `WEB_PORT` | Host port for the web UI | `8080` |
@@ -177,9 +181,9 @@ Traefik and nginx, and there are separate guides for
 | `API_TARGET` | API image to build: `default`, or `coach` with the Claude Agent SDK and Codex CLI | `default` |
 | `COACH_DISABLED` | `1` forces the AI coach off instance-wide | *(unset)* |
 
-Push-notification keys are generated on first run into `./data/vapid.json`. `DATA_DIR` is pinned to
-`/data` inside the container and mapped to `./data` on the host; change the volume, not the
-variable. The [self-hosting guide](docs/SELF_HOSTING.md) covers every option in detail.
+Push-notification keys are generated on first run and kept in the database. `DATA_DIR` (the session
+key and uploads) is pinned to `/data` inside the container and mapped to `./data` on the host;
+change the volume, not the variable. The [self-hosting guide](docs/SELF_HOSTING.md) covers every option in detail.
 
 </details>
 
@@ -201,13 +205,14 @@ Details and build instructions: [docs/MOBILE.md](docs/MOBILE.md).
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/architecture-dark.png">
-  <img src="docs/diagrams/architecture.png" alt="Architecture: the phone talks HTTPS to nginx (web), which serves the app and proxies /api to the Node api; the api stores JSON in ./data. The exercise media ship inside the web image; the AI coach and MCP server are optional." width="520">
+  <img src="docs/diagrams/architecture.png" alt="Architecture: the phone talks HTTPS to nginx (web), which serves the app and proxies /api to the Node api; the api stores its data in PostgreSQL, and the session key and uploads in ./data. The exercise media ship inside the web image; the AI coach and MCP server are optional." width="520">
 </picture>
 </p>
 
 - **`frontend/`** is React 19 and Vite (React Router, Zustand), built to static files inside Docker.
-- **`api/`** is plain `node:http` with two dependencies: `@simplewebauthn/server` for passkeys and
-  `web-push` for notifications. Everything is stored as JSON under `./data`.
+- **`api/`** is plain `node:http`, split into one module per area, with a handful of dependencies:
+  `@simplewebauthn/server` for passkeys, `web-push` for notifications, `undici` for the Coach's
+  HTTPS providers and `pg` for PostgreSQL, where everything is stored.
 - **`web/`** builds the frontend and serves it with nginx, proxying `/api` so the whole app sits on
   one origin, which passkeys require.
 
@@ -236,18 +241,19 @@ banner whenever it's working offline.
 
 ### Your data
 
-Everything lives in `./data` on your host:
+Everything lives on your host:
 
-| File | Contents |
+| Where | Contents |
 |---|---|
-| `db.json` | Profiles and public passkey data |
-| `db.json.bak` | A copy of the last good `db.json`, used if the main file can't be read |
-| `state-<user>.json` | Each user's plan, workouts, body weight and settings |
-| `audit.log` | Admin activity log (no IP addresses unless you turn that on) |
-| `secret` | Session-cookie signing key |
+| PostgreSQL (`./postgres`, the `db` service) | Profiles and public passkey data, each user's plan, workouts, body weight and settings, the activity log (no IP addresses unless you turn that on), equipment types, the AI Coach's settings |
+| `./data/secret` | Session-cookie signing key (also what stored Coach credentials are encrypted with — never in the database) |
+| `./data/uploads/` | Photos and videos of custom exercises |
 
-Back up `./data` and you've backed up everything. Passkey private keys never reach the server; they
-stay in your phone's secure hardware or your password manager.
+Back up a `pg_dump` of the database and `./data`, and you've backed up everything
+([how](docs/SELF_HOSTING.md#6-backups)). An instance from before PostgreSQL moves its JSON files
+into the database by itself on the first start ([upgrading](docs/SELF_HOSTING.md#upgrading-from-the-file-layout)).
+Passkey private keys never reach the server; they stay in your phone's secure hardware or your
+password manager.
 
 ## Documentation
 

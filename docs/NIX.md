@@ -31,6 +31,9 @@ managed by your NixOS configuration. This document covers both.
 `services.opengym.enable = true` manages, purely declaratively:
 
 - a system `opengym` user/group and the data directory (`/var/lib/opengym` by default),
+- `services.postgresql` with an `opengym` database owned by the `opengym` user, reached over
+  its Unix socket with peer authentication (`database.createLocally`, on by default — see
+  [The database](#the-database)),
 - `systemd.services.opengym-api` — a **hardened** API unit (see [Systemd hardening](#systemd-hardening)),
 - `systemd.services.opengym-mcp` — the MCP server, **only if `mcp.enable` is set**,
 - read-only options exposing the built frontend and media directories so *your* web server can
@@ -54,7 +57,8 @@ browser ── HTTPS ──▶ your web server (Caddy / nginx / …)         eve
                      │                                   exercise media under /exercise-media/)
                      └─ /api/*    → opengym-api          (systemd, hardened, :3000 internally)
                                                     │
-                              opengym-api ──reads/writes──▶ dataDir (/var/lib/opengym)
+                              opengym-api ──reads/writes──▶ PostgreSQL (/run/postgresql socket)
+                                          └──reads/writes──▶ dataDir (/var/lib/opengym: secret, uploads)
 ```
 
 ## 2. Repository layout
@@ -93,7 +97,8 @@ nix flake check                      # eval check + (on Linux) the VM integratio
 nix build .#nixosTests.opengym       # run just the VM integration test
 ```
 
-`nix run .#opengym` starts the API and the built frontend (exercise media included) behind a
+`nix run .#opengym` starts a PostgreSQL of its own (in `$OPENGYM_DATA_DIR/postgres`, on a socket
+in a temporary directory), the API and the built frontend (exercise media included) behind a
 throwaway Caddy — open `http://localhost:8080` and use it (passkeys work on `localhost`). Overrides via env
 vars: `OPENGYM_DATA_DIR` (default `/tmp/opengym-data`), `OPENGYM_API_PORT` (3000),
 `OPENGYM_WEB_PORT` (8080), `OPENGYM_RP_ID`/`OPENGYM_ORIGIN` (local defaults). Bear in mind the API
@@ -343,7 +348,8 @@ The API unit is restricted: `ProtectSystem=strict`, `ProtectHome`, `PrivateTmp`,
 `PrivateDevices`, `ProtectKernelTunables/Modules/ControlGroups`, `RestrictNamespaces`,
 `RestrictSUIDSGID`, `NoNewPrivileges`, `LockPersonality`, a system-call allowlist
 (`@system-service`, `~@privileged`), and `ReadWritePaths` limited to `dataDir` — the API can only
-write to your data directory. The MCP unit is a **stdio bridge that only reads** the same files, so
+write to your data directory. The MCP unit is a **stdio bridge that only reads** the same database,
+in read-only transactions, so
 it runs under the exact same sandbox (plus `StandardInput=null` / `StandardOutput=journal`, since a
 systemd-spawned MCP server has no client on stdin).
 
@@ -358,7 +364,7 @@ for other modules to consume — setting them yourself is an error.
 | --- | --- | --- | --- |
 | `enable` | `bool` | `false` | Enable openGym (user, services, directories). |
 | `package` | `attrsOf package` | packages built from source | The package set: `{ opengym-frontend, opengym-api, opengym-mcp }`. Override to serve pre-built binaries (e.g. from a cache). |
-| `dataDir` | `path` | `/var/lib/opengym` | Persistent data directory — `db.json`, per-user `state-<uid>.json`, `secret`, `vapid.json`, `audit.log`. With the default `/var/lib/opengym`, systemd's `StateDirectory` creates (and cleans up) it; a custom path is created by a tmpfiles rule and `ReadWritePaths` points at it instead. |
+| `dataDir` | `path` | `/var/lib/opengym` | Persistent data directory — `secret` and `uploads/`; everything else is in the database. An instance from before PostgreSQL also has its `db.json` and state files here, imported on the first start and then left as they were. With the default `/var/lib/opengym`, systemd's `StateDirectory` creates (and cleans up) it; a custom path is created by a tmpfiles rule and `ReadWritePaths` points at it instead. |
 | `apiPort` | `port` | `3000` | Port the API listens on (internal — reachable via your reverse proxy, front it yourself if you open the firewall). |
 | `rpId` | `str` | `localhost` | WebAuthn Relying Party ID. Bare hostname, must match the address bar exactly. |
 | `origin` | `str` | `http://localhost:8080` | Full origin for CSRF validation. Must match the address bar exactly (scheme + host, no trailing slash). |
@@ -367,7 +373,7 @@ for other modules to consume — setting them yourself is an error.
 | `adminUids` | `str` | `""` | Comma-separated user IDs granted the admin dashboard. Empty = no admin. |
 | `inviteOnly` | `bool` | `false` | Require an invite code to create a new profile. |
 | `allowGuest` | `bool` | `true` | Offer "Continue without account" (guest mode — never touches the server). Set `false` to remove the button. |
-| `auditLog` | `bool` | `true` | Record sign-ins, signouts, failed attempts and admin actions to `audit.log`. |
+| `auditLog` | `bool` | `true` | Record sign-ins, signouts, failed attempts and admin actions in the activity log. |
 | `auditMax` | `ints.unsigned` | `5000` | Max audit events kept (`0` = unlimited). |
 | `auditDays` | `ints.unsigned` | `90` | Max days of audit events kept. |
 | `auditIp` | `enum ["off" "net" "full"]` | `"off"` | IP recording mode: `off` (none), `net` (network only, e.g. `203.0.113.0/24`), `full`. |
@@ -405,8 +411,8 @@ old `/var/lib/opengym/media` directory is no longer used and can be deleted.
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `mcp.enable` | `bool` | `false` | Run the read-only MCP server as a systemd service (reads the same `dataDir`). Off unless you point an LLM client at it. |
-| `mcp.uid` | `string \| null` | `null` | The openGym user ID (from `db.json` `"users"[].id`) the MCP server serves. Leave unset to auto-pick when exactly one user exists; with multiple users it must be set (the server otherwise exits listing them). |
+| `mcp.enable` | `bool` | `false` | Run the read-only MCP server as a systemd service (reads the same database, as `OPENGYM_DATABASE_URL`). Off unless you point an LLM client at it. |
+| `mcp.uid` | `string \| null` | `null` | The openGym user ID (shown on the admin console's user page) the MCP server serves. Leave unset to auto-pick when exactly one user exists; with multiple users it must be set (the server otherwise exits listing them). |
 
 ### Option → environment mapping
 
@@ -422,21 +428,57 @@ you are cross-referencing the Docker/`.env` contract:
 | `rpName` | `RP_NAME` | `vapidSubject` | `VAPID_SUBJECT` (set only when non-empty) |
 | `sessionDays` | `SESSION_DAYS` | `adminUids` | `ADMIN_UIDS` (set only when non-empty) |
 | `allowGuest` | `ALLOW_GUEST` (`1`/`0`) | `inviteOnly` | `INVITE_ONLY` (`1`/`0`) |
+| `database.createLocally` | `DATABASE_URL` (`postgresql:///opengym?host=/run/postgresql`) | | |
 
 `environment` and `environmentFile` are raw passthrough and don't appear here — they end up on the
 unit exactly as you write them (see [Extra environment variables](#extra-environment-variables)).
 
 ## 7. Data, backups and updates
 
-**Everything** lives under `dataDir` (`/var/lib/opengym`): `db.json` (profiles + public passkeys),
-`state-<uid>.json` (each user's plan, workouts, body weight, settings), `secret` (session-cookie
-key), `vapid.json` (push keys), and `audit.log`. Passkey private keys never reach the server.
+<span id="the-database"></span>
+### The database
 
-```bash
-sudo tar czf opengym-backup-$(date +%F).tar.gz /var/lib/opengym
+Accounts, public passkeys, every profile's plan, workouts, body weight and settings, the activity
+log, the equipment types and the Coach's settings are in PostgreSQL. With
+`database.createLocally` (the default) the module asks `services.postgresql` for an `opengym`
+database and role, and the API connects over `/run/postgresql` as the `opengym` system user —
+peer authentication, so there is no password anywhere.
+
+openGym needs **PostgreSQL 17 or later**. `services.postgresql` picks its version from
+`system.stateVersion`, and the module does not change it under you: on an older one the
+evaluation stops and says what to do. On a machine with no PostgreSQL data yet:
+
+```nix
+services.postgresql.package = pkgs.postgresql_17;
 ```
 
-Restore by unpacking it back; nothing else needs reconfiguring.
+A machine that already runs an older cluster has to [upgrade it](https://nixos.org/manual/nixos/stable/#module-services-postgres-upgrading)
+first. Or use a PostgreSQL elsewhere: `database.createLocally = false`, and `DATABASE_URL` (and
+`OPENGYM_DATABASE_URL` for the MCP unit) in `environmentFile` — not in `environment`, which lands
+in the world-readable Nix store, password included.
+
+### Backups
+
+Two things: a dump of the database, and `dataDir` (`secret`, the session-cookie key that stored
+Coach credentials are also encrypted with, and `uploads/`). Passkey private keys never reach the
+server.
+
+```bash
+sudo -u opengym pg_dump -Fc opengym > opengym-$(date +%F).dump
+sudo tar czf opengym-data-$(date +%F).tar.gz /var/lib/opengym
+```
+
+Never back up the PostgreSQL data directory by copying it while it runs. Restore the dump into an
+empty `opengym` database with `sudo -u opengym pg_restore -d opengym --no-owner opengym.dump`,
+unpack the data archive back, and start the service.
+
+### Upgrading from the file layout
+
+An instance from 1.4 or earlier has its data in `dataDir` as JSON files. After the switch to this
+version, the first start of `opengym-api` finds the new database empty and imports them, checks
+what it imported and leaves the files as they were; what can stop it and what to do then is in
+[SELF_HOSTING.md](SELF_HOSTING.md#upgrading-from-the-file-layout). `LEGACY_IMPORT=ignore` goes in
+`environment`.
 
 Updating is a normal flake workflow:
 
@@ -445,7 +487,8 @@ nix flake update opengym
 sudo nixos-rebuild switch --flake .#myhost
 ```
 
-Your data is untouched; the exercise media come with the new frontend package. Changing `rpId`/`origin` is *not* a
+Your data is untouched — the API applies any new database migration at start-up — and the
+exercise media come with the new frontend package. Changing `rpId`/`origin` is *not* a
 routine update — see the passkey caveat in §4.
 
 ## 8. Troubleshooting
