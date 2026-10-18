@@ -56,6 +56,7 @@ RUN npm ci --omit=dev --omit=optional && npm cache clean --force
 # as ERR_MODULE_NOT_FOUND — test/dockerfile-copy.test.js walks the imports to catch it first.
 COPY *.js ./
 COPY modules ./modules
+COPY db ./db
 COPY coach ./coach
 ENV NODE_ENV=production
 ENV PORT=3000

@@ -426,7 +426,12 @@ build:api-check:
     - |
       set -eu
       docker network create api-net
-      docker run -d --name api-default --network api-net -e DATA_DIR=/data opengym-api:default
+      # The server keeps its data in PostgreSQL 17: it migrates the empty database at boot, and
+      # that is part of what this proves.
+      docker run -d --name api-db --network api-net -e POSTGRES_PASSWORD=ci postgres:17-alpine
+      for i in $(seq 1 30); do docker exec api-db pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+      docker run -d --name api-default --network api-net -e DATA_DIR=/data \
+        -e DATABASE_URL=postgres://postgres:ci@api-db:5432/postgres opengym-api:default
       for i in $(seq 1 30); do
         docker run --rm --network api-net curlimages/curl:8.12.1 -fsS http://api-default:3000/api/config >/dev/null 2>&1 && break
         sleep 1
@@ -434,7 +439,8 @@ build:api-check:
       docker run --rm --network api-net curlimages/curl:8.12.1 -fsS http://api-default:3000/api/config | tee /dev/stderr | grep -q '"invite_only"'
       docker run --rm opengym-api:default node -e \
         'import("@anthropic-ai/claude-agent-sdk").then(()=>{console.error("AI runtime present in the default image");process.exit(1)},()=>process.exit(0))'
-      docker rm -f api-default
+      docker logs api-default 2>&1 | grep -q 'applied migration 001-initial.sql'
+      docker rm -f api-default api-db
       docker network rm api-net
     # --- the coach image carries a runnable Agent SDK, Codex and its sandbox
     - |
