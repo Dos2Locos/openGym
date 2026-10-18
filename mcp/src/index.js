@@ -1,22 +1,23 @@
 #!/usr/bin/env node
 /* openGym MCP server — stdio transport. The LLM client (Claude Desktop, Cursor, …) spawns
    this process locally, talks JSON-RPC over stdin/stdout, tears it down when the session ends.
-   No extra container, no new outbound network — your data stays in a folder you control. */
+   No extra container: it reads the instance's own database, read-only (state.js). */
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { TOOLS } from './tools.js'
-import { init, getUser } from './state.js'
+import { init, refresh, getUser } from './state.js'
 
 const server = new McpServer({
   name: 'opengym',
   version: '0.1.0'
 })
 
-// Fail fast on bad config so a misnamed OPENGYM_DATA doesn't silently answer every call with
-// the no-state sentinel. Always register every tool so the LLM sees the full list at
-// handshake, even when state didn't resolve.
+// Say at once what is wrong with the configuration (no OPENGYM_DATABASE_URL, a database that
+// does not answer, an OPENGYM_UID that names nobody) rather than answer every call with the
+// no-state sentinel. Always register every tool so the LLM sees the full list at handshake, even
+// when the profile didn't resolve: each call then reports the same error.
 try {
-  init()
+  await init()
   const u = getUser()
   console.error(`[opengym-mcp] serving profile ${u.name} (${u.id})`)
 } catch (e) {
@@ -32,6 +33,8 @@ for (const t of TOOLS) {
     t.schema,
     async (params) => {
       try {
+        // The last synced revision, read again only when it moved since the previous call.
+        await refresh()
         const result = t.handler(params || {})
         return { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] }
       } catch (err) {

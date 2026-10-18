@@ -199,6 +199,13 @@ test:frontend:
 test:mcp:
   extends: .node
   stage: test
+  # The state tests make a database of their own in this PostgreSQL (mcp/test/state.test.js).
+  services:
+    - name: postgres:17-alpine
+      alias: postgres
+  variables:
+    POSTGRES_PASSWORD: test
+    TEST_DATABASE_URL: postgres://postgres:test@postgres:5432/postgres
   cache:
     key:
       files:

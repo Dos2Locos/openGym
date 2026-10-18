@@ -3,12 +3,14 @@
 A [Model Context Protocol](https://modelcontextprotocol.io) bridge that lets an external LLM
 application (Claude Desktop, Cursor, Cline, Continue, etc.) read your openGym profile —
 routines, workouts, body-weight log, estimated 1RMs, and muscle balance — directly from your
-self-hosted `./data` directory.
+self-hosted instance's database.
 
 It is read-only, runs locally as a stdio process spawned by the LLM client, adds no new
-container, and requires no extra authentication. The LLM never sees passkeys, VAPID keys, or
-session secrets — it can only read the same `state-<uid>.json` files the openGym api already
-writes.
+container, and needs no token from the api. It reads one profile's synced document and that
+profile's name from the PostgreSQL database the openGym api writes to, in read-only
+transactions; give it a role that can read only those two tables (below) and it can see nothing
+else — no passkeys, no VAPID keys, no other profile, and the session secret is not in the
+database at all.
 
 The numbers it answers with are computed by the **same pure functions the React UI uses**
 (`frontend/src/lib/*.js`) — `estimate1RM`, `loadOfWorkouts`, `effectiveRoutine`, etc. — so a
@@ -26,18 +28,45 @@ cd mcp
 npm install
 ```
 
-### 2. Point it at your data
+### 2. Point it at your database
 
-The MCP server reads the same `./data` directory `docker compose up` creates. Pick the profile
-to answer for — its user id is in `./data/db.json` under `users[].id`:
+`OPENGYM_DATABASE_URL` is the instance's PostgreSQL. The bundled compose file keeps the
+database off the network; to reach it from the machine the LLM client runs on, publish its port
+on localhost with a `docker-compose.override.yml` next to `docker-compose.yml`:
+
+```yaml
+services:
+  db:
+    ports: ["127.0.0.1:5432:5432"]
+```
+
+Then make a role that can read the two tables it needs and nothing else (once, with
+`docker compose exec db psql -U opengym opengym`):
+
+```sql
+CREATE ROLE opengym_mcp LOGIN PASSWORD 'choose-one';
+GRANT CONNECT ON DATABASE opengym TO opengym_mcp;
+GRANT USAGE ON SCHEMA public TO opengym_mcp;
+GRANT SELECT ON users, athlete_state TO opengym_mcp;
+```
+
+The server opens every transaction read-only whatever role you give it, but a role that cannot
+write is the boundary that holds even if this code is wrong.
+
+Pick the profile to answer for with `OPENGYM_UID` — the id is in the admin console's user page,
+or `SELECT id, doc->>'name' FROM users;`:
 
 ```bash
 # single-user instance (the common self-hosted case) — auto-detected:
-node src/index.js
+OPENGYM_DATABASE_URL=postgres://opengym_mcp:choose-one@127.0.0.1:5432/opengym node src/index.js
 
 # multi-user instance, or just to be explicit:
-OPENGYM_UID=<your-uid> OPENGYM_DATA=/path/to/openGym/data node src/index.js
+OPENGYM_UID=<your-uid> OPENGYM_DATABASE_URL=postgres://opengym_mcp:choose-one@127.0.0.1:5432/opengym node src/index.js
 ```
+
+**Upgrading from the file layout:** `OPENGYM_DATA` is no longer read. An instance that moved to
+PostgreSQL (docs/SELF_HOSTING.md, "Upgrading from the file layout") keeps its data there, and
+the MCP server answers every call with an error naming `OPENGYM_DATABASE_URL` until it is set.
 
 ### 3. Register with your LLM client
 
@@ -51,7 +80,7 @@ Add the server to your LLM client's MCP config. For Claude Desktop, edit
       "command": "node",
       "args": ["/absolute/path/to/openGym/mcp/src/index.js"],
       "env": {
-        "OPENGYM_DATA": "/absolute/path/to/openGym/data",
+        "OPENGYM_DATABASE_URL": "postgres://opengym_mcp:choose-one@127.0.0.1:5432/opengym",
         "OPENGYM_UID": "<your-uid>"   // optional — auto-detected if you have one profile
       }
     }
@@ -107,18 +136,23 @@ dependencies landed in `frontend/`, no public exports changed.
 
 ## Design constraints honoured
 
-- **One runtime dependency beyond the MCP SDK:** none. No database driver, no HTTP framework.
+- **One runtime dependency beyond the MCP SDK and zod:** `pg`, the PostgreSQL client the api
+  uses too. No HTTP framework.
 - **No new container.** stdio transport is spawned by the LLM client; nothing to add to
-  `docker-compose.yml`.
-- **No new auth.** The filesystem is the boundary — same as `docker compose` running on the
-  user's box. No passkey material, VAPID keys, or session secrets ever cross it.
-- **No telemetry, no network.** Reads `./data/*.json` and exits when the LLM client
-  disconnects.
+  `docker-compose.yml` beyond publishing the database port on localhost.
+- **No new auth.** The database role is the boundary: give it SELECT on `users` and
+  `athlete_state` only. Every transaction is read-only on top of that. No passkey material,
+  VAPID keys, or session secrets ever cross it.
+- **No telemetry.** Its one connection is to your database; it exits when the LLM client
+  disconnects. Each tool call reads the profile's revision first and the document only when it
+  moved, so a session the app just synced is in the next answer.
 
 ## Tests
 
 ```bash
 cd mcp && npm test
+# the state tests need a PostgreSQL to create a database in (skipped without; see api/test/README.md):
+TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:55432/postgres npm test
 ```
 
 58 cases seeding state from `frontend/src/lib/demoSeed.js` (the same deterministic fixture
@@ -130,12 +164,13 @@ their own 92 tests in `frontend/src/lib/*.test.js`.
 
 ## Roadmap
 
-- **Done (Phase 1):** read-only stdio, 8 tools, direct `./data` access.
+- **Done (Phase 1):** read-only stdio, 8 tools, direct `./data` access — now direct database
+  access, read-only.
 - **Done (Phase 1.5):** `preview_session` — the policy's next prescription, the opening set
   rows it produces, and which of plan / confirmed weight / history each number came from.
 - **Phase 2:** read+write over stdio. Requires a long-lived token auth path minted from the
-  admin dashboard (new `./data/tokens.json`) and a write-lock against the web UI's read-modify-
-  write of `state-<uid>.json`. Tools: `log_workout`, `add_bodyweight`, `edit_routine`,
+  admin console and writes through the api's own transaction on the profile's document
+  (`PUT /api/data`'s), never straight into `athlete_state`. Tools: `log_workout`, `add_bodyweight`, `edit_routine`,
   `assign_weekday`, `override_day`.
 - **Phase 3:** Streamable HTTP transport, opt-in 4th container in `docker-compose.yml`. Same
   tool implementations, second transport — the MCP SDK supports both behind one tool registration.
