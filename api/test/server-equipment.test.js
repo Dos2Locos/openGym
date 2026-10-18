@@ -1,6 +1,6 @@
 /* The equipment routes against a real server.js in a child (same harness as
    server-admin-delete.test.js): who may read, propose and manage, and what each answer is. */
-import { pgTest as test, serverDb, storedAudit } from './helpers.mjs';
+import { pgTest as test, serverDb, storedAudit, readDb } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -76,6 +76,10 @@ test('a user proposes: 201, then 409 for an existing name, 429 past ten pending'
   assert.equal(mine.body.proposals.length, 10);
   assert.equal(mine.body.proposals.at(-1).name, 'Barra de dips');
   assert.equal(mine.body.proposals.at(-1).note, 'la tengo en el parque');
+  // Stored in the database, nowhere in the data directory.
+  const stored = (await readDb(await serverDb(h.dataDir))).equipment;
+  assert.equal(stored.proposals.length, 10);
+  assert.equal(fs.existsSync(path.join(h.dataDir, 'equipment.json')), false);
 });
 
 test('the admin routes refuse a user who is not an admin', async t => {
