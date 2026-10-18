@@ -1,8 +1,8 @@
-/* The api image carries only the files named on api/Dockerfile's COPY line (plus coach/). A
-   root-level module that server.js imports and that line forgets is invisible to every test run
-   from the source tree and shows up only when the published image boots — as
-   ERR_MODULE_NOT_FOUND, on every instance that pulled it. So the line is checked here, for
-   server.js's own imports and for whatever those modules import from the api root in turn. */
+/* The api image carries only what api/Dockerfile's COPY lines name. A module server.js imports
+   and those lines forget is invisible to every test run from the source tree and shows up only
+   when the published image boots — as ERR_MODULE_NOT_FOUND, on every instance that pulled it. So
+   the lines are checked here: every file server.js reaches through its relative imports, followed
+   all the way down, has to be under one of them. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,24 +12,43 @@ import { fileURLToPath } from 'node:url';
 const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = f => fs.readFileSync(path.join(API, f), 'utf8');
 
-// Every `./name.js` a file imports, statically or dynamically — root-level only; coach/ is
-// copied as a whole directory.
-const rootImports = src => [...src.matchAll(/(?:from\s+|import\s*\(\s*)['"]\.\/([^'"/]+\.js)['"]/g)].map(m => m[1]);
+// Every relative import of a file, static or dynamic, as a path from the api root.
+const relImports = (file, src) => [...src.matchAll(/(?:from\s+|import\s*\(\s*)['"](\.{1,2}\/[^'"]+\.(?:js|mjs|json))['"]/g)]
+  .map(m => path.posix.normalize(path.posix.join(path.posix.dirname(file), m[1])));
 
-test('every root-level module server.js needs is on the Dockerfile COPY line', () => {
-  const line = read('Dockerfile').split('\n').find(l => /^COPY\s+server\.js\b/.test(l));
-  assert.ok(line, 'the COPY line that carries server.js');
-  const copied = new Set(line.trim().split(/\s+/).slice(1, -1));
+// What the COPY lines bring in: whole directories, root-level files by name, or `*.js` for every
+// root-level script.
+function copied() {
+  const rules = read('Dockerfile').split('\n').filter(l => /^COPY\s/.test(l) && !/--from=/.test(l))
+    .flatMap(l => l.trim().split(/\s+/).slice(1, -1));
+  return file => rules.some(r => {
+    if (r === '*.js') return !file.includes('/') && file.endsWith('.js');
+    if (fs.existsSync(path.join(API, r)) && fs.statSync(path.join(API, r)).isDirectory()) return file.startsWith(r.replace(/\/$/, '') + '/');
+    return r === file;
+  });
+}
 
+test('every module server.js needs is copied into the image', () => {
+  const inImage = copied();
   const needed = new Set(['server.js']);
   const queue = ['server.js'];
   while (queue.length) {
-    for (const dep of rootImports(read(queue.shift()))) {
+    const f = queue.shift();
+    for (const dep of relImports(f, read(f))) {
+      assert.ok(!dep.startsWith('../'), `${f} imports ${dep}, outside api/ — the image has no such file`);
       if (!needed.has(dep)) { needed.add(dep); queue.push(dep); }
     }
   }
-  assert.ok(needed.has('media.js'), 'the walk finds the media store');
-  const missing = [...needed].filter(f => !copied.has(f));
-  assert.deepEqual(missing, [], `add ${missing.join(', ')} to the COPY line in api/Dockerfile`);
-  for (const f of copied) assert.ok(fs.existsSync(path.join(API, f)), `${f} is copied but does not exist`);
+  // The walk has to reach into the directories, or it proves nothing about them.
+  for (const f of ['media.js', 'modules/sync.js', 'coach/routes.js']) assert.ok(needed.has(f), `the walk finds ${f}`);
+  const missing = [...needed].filter(f => !inImage(f));
+  assert.deepEqual(missing, [], `add ${missing.join(', ')} to the COPY lines in api/Dockerfile`);
+});
+
+test('the walk notices a directory the COPY lines leave out', () => {
+  const inImage = copied();
+  assert.equal(inImage('server.js'), true);
+  assert.equal(inImage('modules/sync.js'), true);
+  assert.equal(inImage('test/helpers.mjs'), false);
+  assert.equal(inImage('nowhere/x.js'), false);
 });
