@@ -245,9 +245,11 @@ function changedSince(dir, recorded) {
   return out;
 }
 
-async function note(q, msg) {
+// An event in the activity log, which the admin console names: admin.data.import for the move and
+// what it noticed on the way, admin.data.import-ignored for a start LEGACY_IMPORT=ignore let through.
+async function note(q, msg, ev = 'admin.data.import') {
   const { rows } = await q.query('SELECT coalesce(max(id), 0) + 1 AS id FROM audit_events');
-  await q.query('INSERT INTO audit_events (doc) VALUES ($1)', [JSON.stringify({ id: rows[0].id, ts: Date.now(), ev: 'system.import', ok: true, msg: String(msg).slice(0, 120) })]);
+  await q.query('INSERT INTO audit_events (doc) VALUES ($1)', [JSON.stringify({ id: rows[0].id, ts: Date.now(), ev, ok: true, msg: String(msg).slice(0, 120) })]);
 }
 
 /**
@@ -268,7 +270,7 @@ export async function legacyImport(pool, dir, { mode = process.env.LEGACY_IMPORT
         'Export what you need from those files, or start with LEGACY_IMPORT=ignore to carry on with the database as it is (docs/SELF_HOSTING.md).');
     }
     log.warn(`legacy import: ${what}; LEGACY_IMPORT=ignore, carrying on with the database`);
-    await note(pool, 'LEGACY_IMPORT=ignore: ' + what);
+    await note(pool, what, 'admin.data.import-ignored');
     return 'ignored';
   }
 
@@ -282,7 +284,7 @@ export async function legacyImport(pool, dir, { mode = process.env.LEGACY_IMPORT
         'or start with LEGACY_IMPORT=ignore to use the database and leave the files alone (docs/SELF_HOSTING.md).');
     }
     log.warn(`legacy import: ${what}; LEGACY_IMPORT=ignore, using the database`);
-    await note(pool, 'LEGACY_IMPORT=ignore: db.json left unimported');
+    await note(pool, 'db.json left unimported', 'admin.data.import-ignored');
     return 'ignored';
   }
 

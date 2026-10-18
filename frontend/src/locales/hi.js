@@ -2337,6 +2337,8 @@ export default {
   'Clear search and filters': 'खोज और फ़िल्टर साफ़ करें',
   'Clear the activity log?': 'गतिविधि लॉग साफ़ करें?',
   'Cleared the activity log': 'गतिविधि लॉग साफ़ किया',
+  'Moved the data from files into the database': 'डेटा को फ़ाइलों से डेटाबेस में ले जाया गया',
+  'Started without checking the old data files (LEGACY_IMPORT=ignore)': 'पुरानी डेटा फ़ाइलों की जाँच किए बिना शुरू हुआ (LEGACY_IMPORT=ignore)',
   'Cleared unused photos and videos': 'अप्रयुक्त फ़ोटो और वीडियो साफ़ किए',
   'Coach test passed ✅': 'कोच परीक्षण सफल ✅',
   'Code revoked': 'कोड रद्द किया गया',

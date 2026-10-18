@@ -2341,6 +2341,8 @@ export default {
   'Clear search and filters': 'Сбросить поиск и фильтры',
   'Clear the activity log?': 'Очистить журнал активности?',
   'Cleared the activity log': 'Очистил(а) журнал активности',
+  'Moved the data from files into the database': 'Перенёс данные из файлов в базу данных',
+  'Started without checking the old data files (LEGACY_IMPORT=ignore)': 'Запущен без проверки старых файлов данных (LEGACY_IMPORT=ignore)',
   'Cleared unused photos and videos': 'Удалил(а) неиспользуемые фото и видео',
   'Coach test passed ✅': 'Проверка тренера пройдена ✅',
   'Code revoked': 'Код отозван',

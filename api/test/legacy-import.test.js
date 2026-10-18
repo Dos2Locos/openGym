@@ -93,8 +93,8 @@ test('an existing instance is imported whole, value for value, and its files are
   assert.deepEqual(got.coachUsers.get('u_ana'), files['coach/u_ana.json']);
   assert.deepEqual(got.coachAuth.get('u_bea'), files['coach-auth-u_bea.json']);
   assert.deepEqual(got.vapid, files['vapid.json']);
-  assert.deepEqual(got.audit.filter(r => r.ev !== 'system.import').map(r => r.id), [1, 2], 'the torn last line of the log is left out, as the server always did');
-  assert.ok(got.audit.some(r => r.ev === 'system.import' && /imported 2 account/.test(r.msg)), 'and the import is in the activity log');
+  assert.deepEqual(got.audit.filter(r => r.ev !== 'admin.data.import').map(r => r.id), [1, 2], 'the torn last line of the log is left out, as the server always did');
+  assert.ok(got.audit.some(r => r.ev === 'admin.data.import' && /imported 2 account/.test(r.msg)), 'and the import is in the activity log');
   assert.equal((await pool.query('SELECT rev, wid FROM athlete_state WHERE user_id = $1', ['u_ana'])).rows[0].rev, 41);
 
   assert.deepEqual(snapshot(d), before, 'no file changed, moved or appeared');
@@ -171,7 +171,7 @@ test('db.json damaged with a good db.json.bak: the copy is imported and the acti
   files['db.json'] = '{"users":[';
   assert.equal(await legacyImport(pool, dir(t, files), { log: quiet }), 'imported');
   assert.equal(await count(pool, 'users'), 2);
-  const notes = (await exportData(pool)).audit.filter(r => r.ev === 'system.import').map(r => r.msg);
+  const notes = (await exportData(pool)).audit.filter(r => r.ev === 'admin.data.import').map(r => r.msg);
   assert.ok(notes.some(m => /db\.json\.bak/.test(m)), notes.join(' | '));
 });
 
@@ -201,7 +201,7 @@ test('files changed after the import stop the server; LEGACY_IMPORT=ignore carri
   await assert.rejects(legacyImport(pool, d, { log: quiet }), /state-u_new\.json \(new\)/);
   assert.equal(await legacyImport(pool, d, { mode: 'ignore', log: quiet }), 'ignored');
   assert.equal((await exportData(pool)).states.get('u_bea')._rev, 3, 'the database is as it was imported');
-  assert.ok((await exportData(pool)).audit.some(r => r.ev === 'system.import' && /LEGACY_IMPORT=ignore/.test(r.msg)));
+  assert.ok((await exportData(pool)).audit.some(r => r.ev === 'admin.data.import-ignored' && /changed after they were imported/.test(r.msg)));
 });
 
 test('a database with accounts and a db.json never imported into it: refused, unless told to ignore it', opts, async t => {

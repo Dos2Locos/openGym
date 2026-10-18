@@ -2392,6 +2392,8 @@ export default {
   'Clear search and filters': 'مسح البحث وعوامل التصفية',
   'Clear the activity log?': 'مسح سجل النشاط؟',
   'Cleared the activity log': 'مسح سجل النشاط',
+  'Moved the data from files into the database': 'نقل البيانات من الملفات إلى قاعدة البيانات',
+  'Started without checking the old data files (LEGACY_IMPORT=ignore)': 'بدأ دون التحقق من ملفات البيانات القديمة (LEGACY_IMPORT=ignore)',
   'Cleared unused photos and videos': 'مسح الصور ومقاطع الفيديو غير المستخدمة',
   'Coach test passed ✅': 'نجح اختبار المدرب ✅',
   'Code revoked': 'تم إبطال الرمز',
