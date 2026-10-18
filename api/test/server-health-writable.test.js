@@ -49,7 +49,7 @@ test('a writable data directory answers 200, and says so', async t => {
   const h = await startServer(t, seedDir());
   const r = await fetch(`${h.api}/api/health`);
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { ok: true, users: 1, writable: true });
+  assert.deepEqual(await r.json(), { ok: true, users: 1, writable: true, database: true });
 });
 
 test('a data directory the server cannot write to is 503, not healthy', async t => {
@@ -64,7 +64,7 @@ test('a data directory the server cannot write to is 503, not healthy', async t 
   fs.chmodSync(dir, 0o500);                       // r-x: the mount came back read-only
   const r = await fetch(`${h.api}/api/health`);
   assert.equal(r.status, 503, 'wget --spider reads this as unhealthy, which is the point');
-  assert.deepEqual(await r.json(), { ok: false, writable: false });
+  assert.deepEqual(await r.json(), { ok: false, writable: false, database: true });
   // The child's stderr is a pipe of its own, with no ordering guarantee against the socket the
   // answer came back on — the line can land after the fetch resolves, and did in 1 run of 130.
   for (let i = 0; i < 100 && !/health: cannot write to/.test(h.log()); i++) await new Promise(r => setTimeout(r, 20));

@@ -15,30 +15,39 @@ const LOCK = '7954428655786370418';
 export async function holdWriterLock(url, { log = console, retryMs = 2000, onLost = () => process.exit(1) } = {}) {
   let client = null;
   let stopped = false;
+  let retaking = false;
   const take = async () => {
     const c = new pg.Client({ connectionString: url });
-    await c.connect();
-    const { rows } = await c.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK]);
-    if (!rows[0].ok) { await c.end().catch(() => {}); return null; }
+    // A connection that fails on the way in emits too; its failure is the attempt's, not the lock's.
     c.on('error', e => {
-      if (stopped) return;
+      if (stopped || c !== client) return;
+      // One dropped connection can say so more than once ("terminating connection", then
+      // "Connection terminated"): only the first starts the way back.
       log.error('database: lost the connection that holds the writer lock:', e.message);
       client = null;
       retake();
     });
+    try {
+      await c.connect();
+      const { rows } = await c.query('SELECT pg_try_advisory_lock($1) AS ok', [LOCK]);
+      if (!rows[0].ok) { await c.end().catch(() => {}); return null; }
+    } catch (e) { await c.end().catch(() => {}); throw e; }
     return c;
   };
   const retake = () => {
-    if (stopped) return;
-    setTimeout(async () => {
+    if (stopped || retaking) return;
+    retaking = true;
+    const attempt = () => setTimeout(async () => {
       if (stopped) return;
       try {
         const c = await take();
-        if (!c) { log.error('database: another openGym server took this database over while the connection was down. Stopping.'); return onLost(); }
+        if (!c) { retaking = false; log.error('database: another openGym server took this database over while the connection was down. Stopping.'); return onLost(); }
         client = c;
+        retaking = false;
         log.log('database: writer lock held again');
-      } catch { retake(); }
+      } catch { attempt(); }
     }, retryMs).unref();
+    attempt();
   };
   client = await take();
   if (!client) throw new StartupError('another openGym server is already running against this database. Only one may: stop the other one first.');

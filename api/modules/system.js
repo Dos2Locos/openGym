@@ -3,7 +3,8 @@ import path from 'node:path';
 import * as coachConfig from '../coach/config.js';
 import { mediaConfig } from '../media.js';
 import { DATA, INVITE_ONLY, ALLOW_GUEST, PASSWORD_LOGIN, DEFAULT_LANG } from '../config.js';
-import { db } from '../storage.js';
+import { db, database } from '../storage.js';
+import { healthCheck } from '../db/pool.js';
 import { json } from '../http.js';
 import { readSession } from '../session.js';
 import { MEDIA_ON, MEDIA_LIMITS } from './media.js';
@@ -20,6 +21,8 @@ import { MEDIA_ON, MEDIA_LIMITS } from './media.js';
 // poll can be up to five seconds stale — a mount that went read-only a second ago still reads
 // healthy, and the poll after that does not.
 const DATA_PROBE_MS = 5000;
+let databaseCheck = null;
+const databaseUp = () => (databaseCheck ??= healthCheck(database(), { windowMs: DATA_PROBE_MS }))();
 let dataProbe = { at: 0, ok: false };
 function dataWritable() {
   const now = Date.now();
@@ -43,9 +46,13 @@ const routes = {
   // 503 rather than a flag in a 200: the container healthcheck is `wget --spider`, which reads
   // the status and nothing else, and an instance that cannot write its data directory is exactly
   // what "unhealthy" is for. The 200 keeps the shape it had, plus the flag it is now asserting.
+  // The database is asked as well, under the same five-second window (db/pool.js healthCheck):
+  // an instance whose database is gone cannot sign anyone in or sync anything either.
   'GET /api/health': async (req, res) => {
-    if (!dataWritable()) return json(res, 503, { ok: false, writable: false });
-    json(res, 200, { ok: true, users: db.users.length, writable: true });
+    const writable = dataWritable();
+    const database = await databaseUp();
+    if (!writable || !database) return json(res, 503, { ok: false, writable, database });
+    json(res, 200, { ok: true, users: db.users.length, writable: true, database: true });
   },
 
   // Public config the login screen needs before anyone is signed in. `coach` is absent unless

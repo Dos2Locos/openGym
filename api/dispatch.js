@@ -36,6 +36,11 @@ function holdForAudit(res) {
   };
 }
 
+// SQLSTATE classes 08 (connection), 53 (resources), 57 (operator intervention) and 55000 (the
+// database refusing connections), and the socket failing outright.
+const storageDown = e => /^(08|53|57)/.test(e?.code || '') || e?.code === '55000'
+  || ['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'].includes(e?.code) || /Connection terminated/.test(e?.message || '');
+
 export function createServer(routes) {
   const server = http.createServer((req, res) => runRequest(() => serve(req, res)));
   async function serve(req, res) {
@@ -106,6 +111,13 @@ export function createServer(routes) {
       // Every scrypt slot and the short queue behind them are taken (password.js).
       if (e instanceof BusyError) {
         if (!res.headersSent) json(res, 503, { error: 'the server is busy, try again in a moment', code: 'busy' }, { 'Retry-After': '2' });
+        return;
+      }
+      // The database not answering (down, restarting, refusing connections) is the server's
+      // trouble, not a bug in the route: one line, and a 503 the client retries later.
+      if (storageDown(e)) {
+        console.error(key, 'storage unavailable:', e.message);
+        if (!res.headersSent) json(res, 503, { error: 'storage unavailable' }, { 'Retry-After': '5' });
         return;
       }
       console.error(key, e);
