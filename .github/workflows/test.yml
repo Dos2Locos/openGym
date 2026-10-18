@@ -88,6 +88,19 @@ jobs:
 
   api:
     runs-on: ubuntu-latest
+    # The server keeps its data in PostgreSQL 17 (docs/SELF_HOSTING.md), so its tests need one:
+    # each test file creates a database of its own here and drops it (api/test/helpers.mjs testDb).
+    # CI=true makes a missing TEST_DATABASE_URL an error rather than a quiet skip.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7

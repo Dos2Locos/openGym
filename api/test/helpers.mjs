@@ -5,6 +5,7 @@
  * import. Hence dynamic imports everywhere below, and one helper that does it in the right
  * order. node:test runs each file in its own process, so one directory per file is enough.
  */
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -78,5 +79,44 @@ export function sampleState(over = {}) {
       }]
     }],
     ...over
+  };
+}
+
+/* A PostgreSQL database of its own for one test file.
+ *
+ * TEST_DATABASE_URL names a server and a maintenance database the tests may create databases in
+ * (`postgres://postgres:test@127.0.0.1:55432/postgres`, see test/README.md). Each call makes a
+ * fresh `og_t_<random>` there and hands back its URL; `drop()` removes it, with FORCE so a server
+ * the test spawned and did not stop cannot keep it alive.
+ *
+ * Without the variable the tests that need a database are skipped, loudly, so `npm test` on a
+ * laptop with no PostgreSQL still runs everything else. In CI (`CI=true`, which GitHub and GitLab
+ * both set) a missing variable is an error instead: a suite that quietly skips its database half
+ * is a green run that tested nothing. */
+export const NEEDS_PG = (() => {
+  if (process.env.TEST_DATABASE_URL) return false;
+  if (/^(1|true)$/i.test(process.env.CI || '')) throw new Error('TEST_DATABASE_URL is not set, and CI=true: the database tests must run in CI');
+  const why = 'TEST_DATABASE_URL is not set — database tests skipped (see api/test/README.md)';
+  console.warn(`\n  ⚠ ${why}\n`);
+  return why;
+})();
+
+export async function testDb() {
+  if (NEEDS_PG) throw new Error(NEEDS_PG);
+  const { default: pg } = await import('pg');
+  const admin = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+  await admin.connect();
+  const name = 'og_t_' + crypto.randomBytes(6).toString('hex');
+  try { await admin.query(`CREATE DATABASE ${name}`); } finally { await admin.end(); }
+  const u = new URL(process.env.TEST_DATABASE_URL);
+  u.pathname = '/' + name;
+  return {
+    name,
+    url: u.toString(),
+    async drop() {
+      const c = new pg.Client({ connectionString: process.env.TEST_DATABASE_URL });
+      await c.connect();
+      try { await c.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); } finally { await c.end(); }
+    }
   };
 }

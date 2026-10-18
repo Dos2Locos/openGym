@@ -231,6 +231,14 @@ test:mcp:
 test:api:
   extends: .node
   stage: test
+  # PostgreSQL 17 for the tests that store data; each test file creates and drops a database of
+  # its own (api/test/helpers.mjs testDb). CI=true turns a missing TEST_DATABASE_URL into an error.
+  services:
+    - name: postgres:17-alpine
+      alias: postgres
+  variables:
+    POSTGRES_PASSWORD: test
+    TEST_DATABASE_URL: postgres://postgres:test@postgres:5432/postgres
   cache:
     key:
       files:
