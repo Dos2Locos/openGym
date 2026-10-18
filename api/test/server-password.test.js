@@ -2,7 +2,7 @@
    rules that make a second way into an account safe to offer. Real server.js in a child, the
    same harness as server-pairing.test.js. Every test talks from its own X-Forwarded-For address
    (TRUST_PROXY=1), so one test's failures never pause another's. */
-import { pgTest as test, pgBefore as before, serverDb, storedDb } from './helpers.mjs';
+import { pgTest as test, pgBefore as before, serverDb, storedDb, storedAudit } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -95,7 +95,7 @@ async function startServer(t, { env = {}, users = [], creds = [], invites = [] }
     return { status: r.status, body: await r.json(), headers: r.headers, cookie: setCookie ? setCookie.split(';')[0] : null };
   };
   h.db = async () => (await storedDb(dataDir));
-  h.audit = () => { try { return fs.readFileSync(path.join(dataDir, 'audit.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); } catch { return []; } };
+  h.audit = () => storedAudit(dataDir);
   return h;
 }
 const user = (id, name, extra = {}) => ({ id, name, created: new Date().toISOString(), ...extra });
@@ -128,7 +128,7 @@ test('signs in with the right password, case-insensitively by profile name, like
   const raw = r.headers.getSetCookie().find(c => c.startsWith('gymsid='));
   assert.match(raw, /HttpOnly/); assert.match(raw, /SameSite=Lax/); assert.doesNotMatch(raw, /Secure/);
   assert.equal((await h.req('GET', '/api/me', { cookie: r.cookie })).status, 200);
-  assert.ok(h.audit().some(e => e.ev === 'auth.password.ok' && e.uid === 'u1'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.password.ok' && e.uid === 'u1'));
 });
 
 test('a wrong password and an unknown name get the same answer, after the same work', async t => {
@@ -153,7 +153,7 @@ test('a wrong password and an unknown name get the same answer, after the same w
   assert.ok(median(unknown) > median(known) * 0.4, `unknown ${median(unknown)} ms vs known ${median(known)} ms`);
   assert.ok(median(noPw) > median(known) * 0.4, `no password ${median(noPw)} ms vs known ${median(known)} ms`);
   // The log names the account behind a wrong password, and never what was typed as a name.
-  const fails = h.audit().filter(e => e.ev === 'auth.password.fail');
+  const fails = (await h.audit()).filter(e => e.ev === 'auth.password.fail');
   assert.ok(fails.some(e => e.uid === 'u1' && e.msg === 'bad-password'));
   assert.ok(fails.every(e => !String(e.name || '').startsWith('Nobody')));
 });
@@ -170,7 +170,7 @@ test('five wrong passwords pause the name, whoever sends them, and the pause say
   const after = +r.headers.get('retry-after');
   assert.ok(after > 0 && after <= 60, `Retry-After ${after}`);
   assert.equal(r.body.retryAfter, after);
-  assert.ok(h.audit().some(e => e.ev === 'auth.password.locked' && e.uid === 'u1'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.password.locked' && e.uid === 'u1'));
 
   // A name nobody has pauses exactly the same way, so a 429 does not reveal that a name exists.
   for (let i = 0; i < 6; i++) await login(h, 'ghost', 'wrong password ' + i, `198.51.100.${40 + i}`);
@@ -188,7 +188,7 @@ test('twenty failures from one address pause that address for every name; others
   assert.equal((await login(h, 'Ana', GOOD, '203.0.113.8')).status, 200);
   // X-Forwarded-For is read from the right: a client-supplied entry in front changes nothing.
   assert.equal((await login(h, 'Ana', GOOD, `192.0.2.99, ${ip}`)).status, 429);
-  assert.ok(h.audit().some(e => e.ev === 'auth.throttled' && e.msg === 'password'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.throttled' && e.msg === 'password'));
 });
 
 // scrypt takes a tenth of a second, so guesses sent at once are all in flight before the first
@@ -207,7 +207,7 @@ test('guesses sent all at once are checked only up to the pause, per name and pe
   const a = byAddr.map(r => r.status);
   assert.equal(a.filter(s => s === 401).length, 21, `twenty free and the one that starts the pause: ${a}`);
   assert.equal(a.filter(s => s === 429).length, 9);
-  assert.equal(h.audit().filter(e => e.ev === 'auth.password.locked').length, 1, 'the pause is logged once');
+  assert.equal((await h.audit()).filter(e => e.ev === 'auth.password.locked').length, 1, 'the pause is logged once');
 });
 
 test('the owner signing in while guesses are in flight is not counted against the name', async t => {
@@ -264,7 +264,7 @@ test('a flood from a shared address leaves passkey sign-in, registration and pai
   assert.equal((await h.req('POST', '/api/register/options', { body: { name: 'Cleo', code: 'goodcode' } })).status, 200, 'passkey signup');
   const { code } = (await h.req('POST', '/api/pair/create', { cookie: signedIn.cookie })).body;
   assert.equal((await h.req('POST', '/api/pair/redeem', { body: { code } })).status, 200, 'pairing');
-  assert.equal(h.audit().some(e => e.ev === 'auth.throttled' && e.msg !== 'password'), false);
+  assert.equal((await h.audit()).some(e => e.ev === 'auth.throttled' && e.msg !== 'password'), false);
 
   // With PASSWORD_LOGIN off nothing at all is counted.
   const off = await startServer(t, { env: { TRUST_PROXY: '', PASSWORD_LOGIN: '' } });
@@ -341,7 +341,7 @@ test('setting a first password needs a passkey made for it, not just a session',
   assert.equal((await h.req('GET', '/api/me', { cookie, ip })).status, 401);
   assert.equal((await h.req('GET', '/api/me', { cookie: r.cookie, ip })).status, 200);
   assert.equal((await login(h, 'ana', GOOD, '198.51.100.91')).status, 200);
-  assert.ok(h.audit().some(e => e.ev === 'auth.password.set' && e.msg === 'passkey'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.password.set' && e.msg === 'passkey'));
 });
 
 test('changing a password takes the current one and signs out every other session', async t => {
@@ -436,7 +436,7 @@ test('the last way in is never removed', async t => {
   assert.equal(both.status, 200);
   assert.equal((await login(h, 'Bea', GOOD, ip)).status, 401);
   assert.equal((await h.db()).users.find(u => u.id === 'u2').pw, undefined);
-  assert.ok(h.audit().some(e => e.ev === 'auth.password.remove' && e.uid === 'u2'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.password.remove' && e.uid === 'u2'));
   // Nothing left to remove: the same answer, no proof needed.
   assert.equal((await h.req('DELETE', '/api/account/password', { body: {}, cookie: `gymsid=${mintSession('u2')}`, ip })).status, 200);
 });
@@ -461,10 +461,10 @@ test('removing the password needs proof made for it: the password itself or a pa
   await refused(undefined, 'current-required');
   await refused({}, 'current-required');
   await refused({ current: 'not the password at all' }, 'current-wrong');
-  assert.ok(h.audit().some(e => e.ev === 'auth.proof.fail' && e.act === 'password-remove' && e.uid === 'u1' && e.msg === 'bad-current'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.proof.fail' && e.act === 'password-remove' && e.uid === 'u1' && e.msg === 'bad-current'));
   // Bea's passkey, and an assertion over some other challenge than the one handed out.
   await refused(await stepUp(other), 'passkey');
-  assert.ok(h.audit().some(e => e.ev === 'auth.proof.fail' && e.act === 'password-remove' && e.uid === 'u1' && e.msg === 'step-up-failed'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.proof.fail' && e.act === 'password-remove' && e.uid === 'u1' && e.msg === 'step-up-failed'));
   await refused(await stepUp(key, b64u(crypto.randomBytes(32))), 'passkey');
   // A sign-up's challenge, signed as if it were a sign-in's.
   const reg = (await h.req('POST', '/api/register/options', { body: { name: 'Mallory' }, ip })).body;
@@ -474,13 +474,13 @@ test('removing the password needs proof made for it: the password itself or a pa
   assert.equal((await h.req('POST', '/api/login/verify', { body: spent, ip })).status, 200);
   await refused(spent, 'passkey');
   assert.equal((await login(h, 'Ana', GOOD, ip)).status, 200);
-  assert.ok(!h.audit().some(e => e.ev === 'auth.password.remove'));
+  assert.ok(!(await h.audit()).some(e => e.ev === 'auth.password.remove'));
 
   const r = await h.req('DELETE', '/api/account/password', { body: await stepUp(key), cookie, ip });
   assert.equal(r.status, 200);
   assert.equal((await h.db()).users[0].pw, undefined);
   assert.equal((await login(h, 'Ana', GOOD, ip)).status, 401);
-  assert.ok(h.audit().some(e => e.ev === 'auth.password.remove' && e.uid === 'u1'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.password.remove' && e.uid === 'u1'));
   // Existing sessions are left alone.
   assert.equal((await h.req('GET', '/api/me', { cookie, ip })).status, 200);
 });
@@ -494,7 +494,7 @@ test('wrong passwords given to remove the password count toward the same pause a
     answers.push(await h.req('DELETE', '/api/account/password', { body: { current: 'guess number ' + i }, cookie, ip: `198.51.100.${140 + i}` }));
   }
   assert.deepEqual(answers.map(r => r.status), [403, 403, 403, 403, 403, 403, 429]);
-  assert.ok(h.audit().some(e => e.ev === 'auth.password.locked' && e.uid === 'u1'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.password.locked' && e.uid === 'u1'));
   assert.equal((await login(h, 'Ana', GOOD, '198.51.100.150')).status, 429);
   assert.equal((await h.req('DELETE', '/api/account/password', { body: { current: GOOD }, cookie, ip: '198.51.100.151' })).status, 429);
   assert.ok((await h.db()).users[0].pw?.h);
@@ -541,10 +541,10 @@ test('an admin reset: a one-time code that ends the old password, works once, an
   const bea = (await h.req('POST', '/api/admin/user/password-reset', { body: { id: 'u2' }, cookie: admin, ip })).body.code;
   assert.equal((await redeem({ name: 'Bea', code: bea, next: 'a brand new passphrase' })).status, 403);
 
-  const evs = h.audit().map(e => e.ev);
+  const evs = (await h.audit()).map(e => e.ev);
   assert.ok(evs.includes('admin.password.reset'));
-  assert.ok(h.audit().some(e => e.ev === 'auth.password.reset' && e.ok && e.uid === 'u1'));
-  assert.ok(h.audit().some(e => e.ev === 'auth.password.reset' && !e.ok));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.password.reset' && e.ok && e.uid === 'u1'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.password.reset' && !e.ok));
 });
 
 // The reset removes the old password at once, so for the day the code is valid the profile has

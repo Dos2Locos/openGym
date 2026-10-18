@@ -2,7 +2,7 @@
    answer a flood of junk with a 400 and an audit row each, never a 429: a few thousand requests
    pushed every other row out of the AUDIT_MAX-capped log in seconds. And a signed-in session could
    mint pairing codes without limit, each one kept for five minutes. Real server.js in a child. */
-import { pgTest as test, serverDb } from './helpers.mjs';
+import { pgTest as test, serverDb, storedAuditText } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -40,9 +40,9 @@ async function startServer(t) {
   h.post = (p, body, headers = {}) => fetch(`${h.api}${p}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body || {})
   });
-  h.audit = () => {
+  h.audit = async () => {
     let text = '';
-    try { text = fs.readFileSync(path.join(dataDir, 'audit.log'), 'utf8'); } catch { /* none yet */ }
+    try { text = (await storedAuditText(dataDir)); } catch { /* none yet */ }
     return text.split('\n').filter(Boolean).map(l => JSON.parse(l));
   };
   return h;
@@ -53,7 +53,7 @@ test('wrong pairing codes are all answered, but only a few of them reach the aud
   // Not paused: behind a proxy every visitor shares an address, and a 40-bit code that lives five
   // minutes is not worth guessing (see the sign-in throttle in server.js).
   for (let i = 0; i < 30; i++) assert.equal((await h.post('/api/pair/redeem', { code: 'WRONG' + i })).status, 400);
-  assert.equal(h.audit().filter(r => r.ev === 'auth.pair.fail').length, 10, 'ten a minute per address, not thirty');
+  assert.equal((await h.audit()).filter(r => r.ev === 'auth.pair.fail').length, 10, 'ten a minute per address, not thirty');
 });
 
 test('junk passkey sign-ins and sign-ups are answered but not each written to the audit log', async t => {
@@ -67,7 +67,7 @@ test('junk passkey sign-ins and sign-ups are answered but not each written to th
     const { cid } = await (await h.post('/api/login/options')).json();
     assert.equal((await h.post('/api/login/verify', { cid, credential: { id: 'nobody' + i } })).status, 404);
   }
-  const rows = h.audit();
+  const rows = (await h.audit());
   assert.equal(rows.filter(r => r.ev === 'auth.login.fail').length, 10);
   assert.equal(rows.filter(r => r.ev === 'auth.register.fail').length, 10);
 });

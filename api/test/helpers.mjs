@@ -189,3 +189,7 @@ export async function plantState(dataDir, uid, S) {
       [uid, Number(S?._rev) || 0, typeof S?._wid === 'string' ? S._wid : 'planted-' + crypto.randomBytes(4).toString('hex'), JSON.stringify(S)]);
   } finally { await c.end(); }
 }
+/** The activity log as the server for `dataDir` has stored it, oldest first. */
+export async function storedAudit(dataDir) { return (await readDb(await serverDb(dataDir))).audit; }
+/** The same, one JSON object per line — what audit.log used to read like. */
+export async function storedAuditText(dataDir) { return (await storedAudit(dataDir)).map(r => JSON.stringify(r)).join('\n'); }

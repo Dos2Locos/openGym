@@ -5,7 +5,7 @@
    its own X-Forwarded-For address (TRUST_PROXY=1), so one test's failures never pause another's.
    The authenticator is software: a P-256 key that makes attestations ("none") and assertions the
    way a browser's would. */
-import { pgTest as test, pgBefore as before, serverDb, storedDb } from './helpers.mjs';
+import { pgTest as test, pgBefore as before, serverDb, storedDb, storedAudit } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -108,7 +108,7 @@ async function startServer(t, { env = {}, users = [], creds = [], deviceLinks } 
     return { status: r.status, body: await r.json(), headers: r.headers, cookie: setCookie ? setCookie.split(';')[0] : null };
   };
   h.db = async () => (await storedDb(dataDir));
-  h.audit = () => { try { return fs.readFileSync(path.join(dataDir, 'audit.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); } catch { return []; } };
+  h.audit = () => storedAudit(dataDir);
   // A passkey assertion made for this request, the way Settings confirms before adding.
   h.stepUp = async (key, ip) => {
     const { cid, options } = (await h.req('POST', '/api/login/options', { body: {}, ip })).body;
@@ -161,7 +161,7 @@ test('adding a passkey needs proof, excludes the ones the profile has, and the n
   assert.ok(row.created);
   // The confirming passkey was used just now.
   assert.ok((await h.db()).creds.find(c => c.id === key.id).lastUsed);
-  assert.ok(h.audit().some(e => e.ev === 'auth.passkey.add' && e.uid === 'u1' && e.msg === 'passkey'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.passkey.add' && e.uid === 'u1' && e.msg === 'passkey'));
 
   // The new passkey is a way in of its own.
   const lo = (await h.req('POST', '/api/login/options', { body: {}, ip })).body;
@@ -186,7 +186,7 @@ test('another profile’s passkey, or a challenge minted for another profile, ad
   const wrong = await h.req('POST', '/api/account/passkeys/options', { body: await h.stepUp(ana, ip), cookie: mintSession('u2'), ip });
   assert.equal(wrong.status, 403);
   assert.equal(wrong.body.code, 'passkey');
-  assert.ok(h.audit().some(e => e.ev === 'auth.proof.fail' && e.act === 'passkey-add' && e.uid === 'u2' && e.msg === 'step-up-failed'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.proof.fail' && e.act === 'passkey-add' && e.uid === 'u2' && e.msg === 'step-up-failed'));
   // Ana's ceremony finished under Bea's session.
   const opt = await h.req('POST', '/api/account/passkeys/options', { body: await h.stepUp(ana, ip), cookie: mintSession('u1'), ip });
   const hijack = await h.req('POST', '/api/account/passkeys/verify', {
@@ -228,14 +228,14 @@ test('the current password proves an addition while the instance offers password
   assert.equal(wrong.status, 403);
   assert.equal(wrong.body.code, 'current-wrong');
   // Logged as the change it guarded, not as a failed sign-in.
-  assert.ok(h.audit().some(e => e.ev === 'auth.proof.fail' && e.act === 'passkey-add' && e.msg === 'bad-current'));
-  assert.ok(!h.audit().some(e => e.ev === 'auth.password.fail'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.proof.fail' && e.act === 'passkey-add' && e.msg === 'bad-current'));
+  assert.ok(!(await h.audit()).some(e => e.ev === 'auth.password.fail'));
   const opt = await h.req('POST', '/api/account/passkeys/options', { body: { current: GOOD }, cookie, ip });
   assert.equal(opt.status, 200);
   assert.deepEqual(opt.body.options.excludeCredentials, []);
   const ver = await h.req('POST', '/api/account/passkeys/verify', { body: { cid: opt.body.cid, credential: fresh.attestation(opt.body.options.challenge) }, cookie, ip });
   assert.equal(ver.status, 200);
-  assert.ok(h.audit().some(e => e.ev === 'auth.passkey.add' && e.msg === 'password'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.passkey.add' && e.msg === 'password'));
 });
 
 // A password kept from when the flag was on is a secret nothing checks any more — possibly an old
@@ -255,7 +255,7 @@ test('with PASSWORD_LOGIN off only a passkey proves anything; a stored password 
       }
     }
   }
-  assert.ok(!h.audit().some(e => e.ev === 'auth.password.fail' || e.ev === 'auth.proof.fail' || e.ev === 'auth.password.locked'));
+  assert.ok(!(await h.audit()).some(e => e.ev === 'auth.password.fail' || e.ev === 'auth.proof.fail' || e.ev === 'auth.password.locked'));
   assert.equal((await h.db()).creds.length, 2);
   assert.deepEqual((await h.db()).deviceLinks || [], []);
   // A profile with only a password cannot confirm anything at all.
@@ -312,7 +312,7 @@ test('removing: never the last way in, never someone else’s, audited, and it s
   assert.equal(first.status, 200);
   assert.deepEqual(first.body.passkeys.map(p => p.id), [b.id]);
   assert.equal(first.body.lastWayIn, true);
-  assert.ok(h.audit().some(e => e.ev === 'auth.passkey.remove' && e.uid === 'u1' && e.msg === 'Old phone'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.passkey.remove' && e.uid === 'u1' && e.msg === 'Old phone'));
   const last = await del(b.id, b);
   assert.equal(last.status, 409);
   assert.equal(last.body.code, 'last-way-in');
@@ -344,7 +344,7 @@ test('removing a passkey needs proof made for it: none, another profile’s pass
   await refused({ current: GOOD }, 'passkey-required');
   // Bea's passkey says nothing about Ana.
   await refused(await h.stepUp(bea, ip), 'passkey');
-  assert.ok(h.audit().some(e => e.ev === 'auth.proof.fail' && e.act === 'passkey-remove' && e.uid === 'u1' && e.msg === 'step-up-failed'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.proof.fail' && e.act === 'passkey-remove' && e.uid === 'u1' && e.msg === 'step-up-failed'));
   // Challenges handed out for another ceremony, signed as if they were a sign-in's: adding a
   // passkey in Settings, a sign-up, redeeming a device link.
   const add = (await h.req('POST', '/api/account/passkeys/options', { body: await h.stepUp(b, ip), cookie, ip })).body;
@@ -367,7 +367,7 @@ test('removing a passkey needs proof made for it: none, another profile’s pass
   const again = await h.req('DELETE', '/api/account/passkeys?id=' + encodeURIComponent(b.id), { body: proof, cookie, ip });
   assert.equal(again.status, 409);   // b is the last way in now, which is answered before any proof
   assert.deepEqual((await h.db()).creds.filter(c => c.userId === 'u1').map(c => c.id), [b.id]);
-  assert.equal(h.audit().filter(e => e.ev === 'auth.passkey.remove').length, 1);
+  assert.equal((await h.audit()).filter(e => e.ev === 'auth.passkey.remove').length, 1);
 });
 
 test('a proof is spent by the removal it was made for, and a replayed one removes nothing', async t => {
@@ -394,8 +394,8 @@ test('wrong current passwords given to remove a passkey count toward the sign-in
   for (let i = 0; i < 7; i++) answers.push(await h.req('DELETE', url, { body: { current: 'wrong password ' + i }, cookie, ip }));
   assert.deepEqual(answers.map(r => r.status), [403, 403, 403, 403, 403, 403, 429]);
   assert.equal(answers[0].body.code, 'current-wrong');
-  assert.ok(h.audit().some(e => e.ev === 'auth.proof.fail' && e.act === 'passkey-remove' && e.uid === 'u1' && e.msg === 'bad-current'));
-  assert.ok(h.audit().some(e => e.ev === 'auth.password.locked' && e.uid === 'u1'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.proof.fail' && e.act === 'passkey-remove' && e.uid === 'u1' && e.msg === 'bad-current'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.password.locked' && e.uid === 'u1'));
   // The name is paused: the right password waits too, from anywhere, and so does a sign-in.
   assert.equal((await h.req('DELETE', url, { body: { current: GOOD }, cookie, ip: '198.51.100.33' })).status, 429);
   assert.equal((await h.req('POST', '/api/login/password', { body: { name: 'Ana', password: GOOD }, ip: '198.51.100.33' })).status, 429);
@@ -411,7 +411,7 @@ test('the current password proves a removal too, while password sign-in is on', 
   const r = await h.req('DELETE', '/api/account/passkeys?id=' + encodeURIComponent(other.id), { body: { current: GOOD }, cookie, ip });
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.passkeys.map(p => p.id), [key.id]);
-  assert.ok(h.audit().some(e => e.ev === 'auth.passkey.remove' && e.msg === 'Tablet'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.passkey.remove' && e.msg === 'Tablet'));
 });
 
 // Both of a profile's two ways in removed at once, each request with its own good proof: the
@@ -488,7 +488,7 @@ test('a device link: made with proof, kept only as a hash, redeemed once by a ne
   assert.doesNotMatch(stored, new RegExp(code));
   assert.doesNotMatch(stored, new RegExp(code.replace(/-/g, '')));
   assert.deepEqual((await h.db()).deviceLinks.map(l => [l.userId, l.h]), [['u1', hashLinkCode(code)]]);
-  assert.ok(h.audit().some(e => e.ev === 'auth.link.create' && e.uid === 'u1' && e.msg === 'passkey'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.link.create' && e.uid === 'u1' && e.msg === 'passkey'));
 
   // The other device, signed in as nobody.
   const opt = await h.req('POST', '/api/device-link/options', { body: { code: code.toLowerCase() }, ip: '198.51.100.41' });
@@ -507,7 +507,7 @@ test('a device link: made with proof, kept only as a hash, redeemed once by a ne
   assert.equal(row.userId, 'u1');
   assert.equal(row.name, 'Phone');
   assert.deepEqual((await h.db()).deviceLinks, []);
-  assert.ok(h.audit().some(e => e.ev === 'auth.link.ok' && e.uid === 'u1'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.link.ok' && e.uid === 'u1'));
 
   // Used: gone for good, whichever step tries it.
   const again = await redeem(h, code, softPasskey(), '198.51.100.42');
@@ -522,7 +522,7 @@ test('a password-only profile can make a link with its password, and the phone g
   const ip = '198.51.100.43';
   const made = await h.req('POST', '/api/account/device-link', { body: { current: GOOD }, cookie: mintSession('u1'), ip });
   assert.equal(made.status, 200);
-  assert.ok(h.audit().some(e => e.ev === 'auth.link.create' && e.msg === 'password'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.link.create' && e.msg === 'password'));
   assert.equal((await redeem(h, made.body.code, phone, ip)).status, 200);
   assert.equal((await h.db()).creds[0].userId, 'u1');
 });
@@ -543,7 +543,7 @@ test('an expired link, a replaced link and a link of a disabled profile are all 
     assert.equal(r.body.code, 'link-invalid');
   }
   assert.equal((await h.req('POST', '/api/device-link/options', { body: { code: { toString: 1 } }, ip })).status, 400);
-  assert.ok(h.audit().some(e => e.ev === 'auth.link.fail' && e.msg === 'user-unavailable' && e.uid === 'u2'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.link.fail' && e.msg === 'user-unavailable' && e.uid === 'u2'));
 });
 
 test('removing a passkey drops an unused code, so one made with it just before adds nothing afterwards', async t => {
@@ -656,7 +656,7 @@ test('wrong codes pause link redemption for the address, and only that', async t
   // Even the right code waits at that address…
   assert.equal((await h.req('POST', '/api/device-link/options', { body: { code }, ip })).status, 429);
   assert.equal((await h.req('POST', '/api/device-link/verify', { body: { code }, ip })).status, 429);
-  assert.ok(h.audit().some(e => e.ev === 'auth.throttled' && e.msg === 'link'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.throttled' && e.msg === 'link'));
   // …while another address redeems it, and sign-in at the paused one is untouched.
   assert.equal((await h.req('POST', '/api/device-link/options', { body: { code }, ip: '198.51.100.51' })).status, 200);
   assert.equal((await h.req('POST', '/api/login/options', { body: {}, ip })).status, 200);
@@ -704,8 +704,8 @@ test('a Settings or device-link challenge never finishes a sign-up, a sign-in or
     assert.equal(r.cookie, null);
     await unchanged();
   }
-  assert.ok(h.audit().some(e => e.ev === 'auth.register.fail' && e.msg === 'challenge-expired'));
-  assert.ok(!h.audit().some(e => e.ev === 'auth.register.ok'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.register.fail' && e.msg === 'challenge-expired'));
+  assert.ok(!(await h.audit()).some(e => e.ev === 'auth.register.ok'));
 
   // A Settings ceremony's challenge is no sign-up either.
   const add = (await h.req('POST', '/api/account/passkeys/options', { body: await h.stepUp(key, ip), cookie: mintSession('u1'), ip })).body;

@@ -2,7 +2,7 @@
    admin, through either way of registering. Never retroactive — an instance that already has
    profiles changes nothing. Off unless FIRST_USER_ADMIN=1. Real server.js in a child, the
    same harness as server-passkeys.test.js. */
-import { pgTest as test, pgBefore as before, serverDb, storedDb } from './helpers.mjs';
+import { pgTest as test, pgBefore as before, serverDb, storedDb, storedAudit } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -103,7 +103,7 @@ async function startServer(t, { env = {}, users = [], creds = [], deviceLinks } 
     return { status: r.status, body: await r.json(), headers: r.headers, cookie: setCookie ? setCookie.split(';')[0] : null };
   };
   h.db = async () => (await storedDb(dataDir));
-  h.audit = () => { try { return fs.readFileSync(path.join(dataDir, 'audit.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); } catch { return []; } };
+  h.audit = () => storedAudit(dataDir);
   // A passkey assertion made for this request, the way Settings confirms before adding.
   h.stepUp = async (key, ip) => {
     const { cid, options } = (await h.req('POST', '/api/login/options', { body: {}, ip })).body;
@@ -130,7 +130,7 @@ test('the first password registration on an empty instance is the admin, the sec
   assert.equal(first.body.user.admin, true);
   assert.equal((await stored(h, first.body.user.id)).admin, true);
   assert.equal((await h.req('GET', '/api/admin/users', { cookie: first.cookie })).status, 200);
-  assert.ok(h.audit().some(e => e.ev === 'admin.first-user' && e.uid === first.body.user.id));
+  assert.ok((await h.audit()).some(e => e.ev === 'admin.first-user' && e.uid === first.body.user.id));
 
   const second = await registerPassword(h, 'Bea', '198.51.100.11');
   assert.equal(second.status, 200);

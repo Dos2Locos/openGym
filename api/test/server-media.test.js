@@ -3,7 +3,7 @@
    delete, and what is left on disk after each refusal. Caps are lowered through the MEDIA_*
    variables where a test needs to cross one. media-receive.test.js and media-gc.test.js cover
    the store itself in-process. */
-import { pgTest as test, serverDb, storedState } from './helpers.mjs';
+import { pgTest as test, serverDb, storedState, storedAudit, storedAuditText } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -290,7 +290,7 @@ test('the hourly budget answers 429 with Retry-After, and is recorded once', asy
     assert.deepEqual(await r.json(), { error: 'too many uploads, try again later', code: 'locked', retryAfter: retry });
   }
   assert.equal((await h.put(M.jpeg(), { uid: U2 })).status, 201, 'per profile, not per instance');
-  const audit = fs.readFileSync(path.join(h.dataDir, 'audit.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const audit = (await storedAudit(h.dataDir));
   assert.equal(audit.filter(e => e.ev === 'media.throttled').length, 1);
 });
 
@@ -348,7 +348,7 @@ test('a state push starts the grace of a dropped file, and /sweep removes it at 
   assert.deepEqual(await r.json(), { removed: 1, freedBytes: 2000, usage: { bytes: 1000, count: 1, quotaBytes: 200 * 1048576 } });
   assert.equal((await h.get(M.sha(b))).status, 404);
   assert.equal((await h.get(M.sha(a))).status, 200);
-  const audit = fs.readFileSync(path.join(h.dataDir, 'audit.log'), 'utf8');
+  const audit = (await storedAuditText(h.dataDir));
   assert.match(audit, /"ev":"media\.sweep"/);
 });
 

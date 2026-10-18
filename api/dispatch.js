@@ -6,6 +6,7 @@ import { json, HttpError, csrfOk, bodyDeadline, APP_ORIGINS } from './http.js';
 import { THROTTLED, AUTH_BURST, ADDR_FAILS, limitAddress, tooMany } from './throttle.js';
 import { MediaError } from './media.js';
 import { BusyError } from './password.js';
+import { auditPending, runRequest } from './modules/audit.js';
 
 // One table, every key in it from exactly one module: two modules claiming the same route is a
 // mistake the server refuses to start with, rather than one of them silently losing it.
@@ -20,8 +21,25 @@ export function mergeRoutes(modules) {
   return routes;
 }
 
+// An answer goes out once the activity-log events of its request are written (modules/audit.js):
+// the old log was a synchronous append made before the route answered, and whoever reads the log
+// right after an answer still finds the event in it. A database that is slow to take them holds
+// the answer up for AUDIT_WAIT_MS at most — the log must never be what stops sign-in.
+const AUDIT_WAIT_MS = 2000;
+function holdForAudit(res) {
+  const end = res.end.bind(res);
+  res.end = (...args) => {
+    let timer;
+    const late = new Promise(r => { timer = setTimeout(r, AUDIT_WAIT_MS); timer.unref(); });
+    Promise.race([auditPending(), late]).then(() => { clearTimeout(timer); end(...args); });
+    return res;
+  };
+}
+
 export function createServer(routes) {
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer((req, res) => runRequest(() => serve(req, res)));
+  async function serve(req, res) {
+    holdForAudit(res);
     bodyDeadline(req);
     // Same-origin (the deployed nginx-proxied web app) never triggers CORS, so this only matters
     // for the paired mobile app calling in from its own WebView origin. It carries no cookie
@@ -93,7 +111,7 @@ export function createServer(routes) {
       console.error(key, e);
       if (!res.headersSent) json(res, 500, { error: 'server error' });
     }
-  });
+  }
   // Node's default of 300 s for a whole request would answer 408 to a 40 MB video on a ~1 Mbit/s
   // uplink. Half an hour covers that; a stalled upload is cut much sooner by its own 60 s idle
   // timer in media.js, a client that never finishes its headers still meets headersTimeout, and

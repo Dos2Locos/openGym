@@ -1,6 +1,6 @@
 /* The equipment routes against a real server.js in a child (same harness as
    server-admin-delete.test.js): who may read, propose and manage, and what each answer is. */
-import { pgTest as test, serverDb } from './helpers.mjs';
+import { pgTest as test, serverDb, storedAudit } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -43,7 +43,7 @@ async function startServer(t) {
     const r = await fetch(base + route, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
   };
-  h.audit = () => fs.readFileSync(path.join(dataDir, 'audit.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  h.audit = () => storedAudit(dataDir);
   return h;
 }
 
@@ -120,7 +120,7 @@ test('the admin manages types, needs and proposals, and each step is logged', as
   assert.deepEqual(list.needs, {});
   assert.deepEqual(list.types.map(x => x.name), ['Barra de dips']);
 
-  const evs = h.audit().map(r => r.ev).filter(e => e.startsWith('admin.equipment.'));
+  const evs = (await h.audit()).map(r => r.ev).filter(e => e.startsWith('admin.equipment.'));
   assert.deepEqual(evs, ['admin.equipment.create', 'admin.equipment.needs', 'admin.equipment.approve',
     'admin.equipment.merge', 'admin.equipment.reject', 'admin.equipment.delete']);
 });

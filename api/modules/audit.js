@@ -1,20 +1,16 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { DATA } from '../config.js';
-import { atomicWrite } from '../storage.js';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { database } from '../storage.js';
 import { json } from '../http.js';
 import { requireAdmin } from '../session.js';
 
 /* ---------- audit log ---------- */
-// Who signed in, who tried and failed, and what an admin changed. One JSON object per line in
-// ./data/audit.log, appended and never rewritten in place. It deliberately does not live in
-// db.json: that file is rewritten whole on every save, and the login/register handshakes are
-// unauthenticated and unthrottled by design (see SECURITY.md; only the optional password routes
-// are throttled, below), so an audit trail in there would turn one bogus request into a full
-// db.json rewrite. A line torn by a crash costs one event and is dropped on read.
+// Who signed in, who tried and failed, and what an admin changed. One row per event in
+// audit_events, the record itself in `doc` (the shape audit.log had, one JSON object per event).
+// Written one row at a time, never rewritten: the login/register handshakes are unauthenticated
+// and unthrottled by design (see SECURITY.md; only the optional password routes are throttled,
+// below), so an event must cost one small insert and nothing more.
 //
-// On by default. It records strictly less than the instance already holds — every account is in
-// db.json and every workout is in state-<uid>.json, both readable by any admin — and a security
+// On by default. It records strictly less than the instance already holds, and a security
 // feature that ships switched off protects nobody. IP addresses are the exception: off unless you
 // ask for them, because they are the one field here that says where somebody physically is.
 const AUDIT_ON = !/^(0|false|no|off)$/i.test(process.env.AUDIT_LOG || '');
@@ -22,7 +18,6 @@ const AUDIT_MAX = Math.max(0, +(process.env.AUDIT_MAX || 5000) || 0);     // 0 =
 const AUDIT_DAYS = Math.max(0, +(process.env.AUDIT_DAYS || 90) || 0);     // 0 = no age cap
 const AUDIT_IP = /^full$/i.test(process.env.AUDIT_IP || '') ? 'full'
   : /^(1|true|yes|on|net)$/i.test(process.env.AUDIT_IP || '') ? 'net' : 'off';
-const auditFile = path.join(DATA, 'audit.log');
 let auditSeq = 0;      // never reset, not even by a clear — a wiped log leaves a visible id gap
 let auditCount = 0;
 
@@ -49,31 +44,34 @@ function clientIp(req) {
   return g ? g + '::/48' : null;
 }
 
-function auditLines() {
-  let text;
-  try { text = fs.readFileSync(auditFile, 'utf8'); } catch { return []; }
-  const rows = [];
-  for (const line of text.split('\n')) {
-    if (!line) continue;
-    try { const r = JSON.parse(line); if (r && r.id && r.ev) rows.push(r); } catch { /* torn line */ }
-  }
-  return rows;
+// Retention is a cap, not an archive: age first, then the newest AUDIT_MAX of what's left. The
+// rows it keeps, oldest first.
+async function auditLines() {
+  const cut = AUDIT_DAYS ? Date.now() - AUDIT_DAYS * 86400000 : 0;
+  const { rows } = await database().query(
+    `SELECT doc FROM (SELECT doc, id FROM audit_events WHERE ts >= $1 ORDER BY id DESC LIMIT $2) kept ORDER BY id`,
+    [cut, AUDIT_MAX || null]);
+  return rows.map(r => r.doc);
 }
-// Retention is a cap, not an archive: age first, then the newest AUDIT_MAX of what's left.
-function auditKeep(rows) {
-  let out = rows;
-  if (AUDIT_DAYS) { const cut = Date.now() - AUDIT_DAYS * 86400000; out = out.filter(r => r.ts >= cut); }
-  if (AUDIT_MAX && out.length > AUDIT_MAX) out = out.slice(out.length - AUDIT_MAX);
-  return out;
+async function compactAudit() {
+  try {
+    const db = database();
+    if (AUDIT_DAYS) await db.query('DELETE FROM audit_events WHERE ts < $1', [Date.now() - AUDIT_DAYS * 86400000]);
+    if (AUDIT_MAX) await db.query('DELETE FROM audit_events WHERE id <= (SELECT id FROM audit_events ORDER BY id DESC OFFSET $1 LIMIT 1)', [AUDIT_MAX]);
+    const { rows } = await db.query('SELECT count(*)::int AS n, coalesce(max(id), 0) AS top FROM audit_events');
+    auditCount = rows[0].n;
+    if (rows[0].top > auditSeq) auditSeq = rows[0].top;
+  } catch (e) { console.error('audit compact failed', e.message); }
 }
-function compactAudit() {
-  const rows = auditLines();
-  for (const r of rows) if (+r.id > auditSeq) auditSeq = +r.id;
-  const keep = auditKeep(rows);
-  auditCount = keep.length;
-  if (keep.length === rows.length) return;
-  try { atomicWrite(auditFile, keep.map(r => JSON.stringify(r)).join('\n') + (keep.length ? '\n' : '')); }
-  catch (e) { console.error('audit compact failed', e.message); }
+
+// The events a request records are written before its answer leaves (dispatch.js holds the
+// response until they are in, as the old synchronous append did), so whoever got the answer can
+// read the event back. Events from timers have no request to wait for them.
+const requestScope = new AsyncLocalStorage();
+const runRequest = (fn) => requestScope.run({ pending: [] }, fn);
+function auditPending() {
+  const store = requestScope.getStore();
+  return store ? Promise.allSettled(store.pending) : Promise.resolve();
 }
 
 // Never throws: a log that can't be written must not break signing in.
@@ -91,25 +89,28 @@ function audit(req, ev, f = {}) {
   if (f.act) rec.act = String(f.act).slice(0, 40);
   const ip = clientIp(req);
   if (ip) rec.ip = ip;
-  try { fs.appendFileSync(auditFile, JSON.stringify(rec) + '\n'); }
+  let write;
+  try { write = database().query('INSERT INTO audit_events (doc) VALUES ($1)', [JSON.stringify(rec)]); }
   catch (e) { return console.error('audit write failed', e.message); }
-  // Amortized: a 5000-event cap rewrites the file once per ~1250 events.
-  if (AUDIT_MAX && ++auditCount > AUDIT_MAX * 1.25) compactAudit();
+  write = write.catch(e => console.error('audit write failed', e.message));
+  requestScope.getStore()?.pending.push(write);
+  // Amortized: a 5000-event cap prunes once per ~1250 events.
+  if (AUDIT_MAX && ++auditCount > AUDIT_MAX * 1.25) write.then(compactAudit);
 }
 
 const routes = {
   /* ---------- activity log ---------- */
   // Newest first, paged by id. Not by offset: the log grows at the front of this view, so an
   // offset cursor would repeat a row whenever an event lands between two pages; and not by
-  // timestamp, because two events can share a millisecond. auditKeep() runs on read as well as
-  // on the hourly compaction, so nothing past its retention is ever served.
+  // timestamp, because two events can share a millisecond. The retention applies on read as well
+  // as on the hourly compaction, so nothing past it is ever served.
   'GET /api/admin/audit': async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const q = new URL(req.url, 'http://x').searchParams;
     const limit = Math.max(1, Math.min(200, +q.get('limit') || 100));
     const before = +q.get('before') || Infinity;
     const cat = q.get('cat') || '';
-    let rows = auditKeep(auditLines()).reverse();
+    let rows = (await auditLines()).reverse();
     if (cat === 'fail') rows = rows.filter(r => !r.ok);
     else if (cat) rows = rows.filter(r => String(r.ev).startsWith(cat + '.'));
     const page = rows.filter(r => r.id < before).slice(0, limit);
@@ -125,22 +126,26 @@ const routes = {
 
   // Deleting the log is itself logged, and auditSeq is not reset — so a clear always leaves a
   // visible gap in the ids and can't be used to quietly erase a trace. There is no export route:
-  // ./data/audit.log already is the export, in a format jq reads directly.
+  // scripts/export-json.mjs writes audit.log, one JSON object per line, in a format jq reads.
   'POST /api/admin/audit/clear': async (req, res) => {
     const admin = requireAdmin(req, res); if (!admin) return;
-    try { fs.unlinkSync(auditFile); } catch { /* nothing logged yet */ }
+    await database().query('DELETE FROM audit_events');
     auditCount = 0;
     audit(req, 'admin.audit.clear', { user: admin });
     json(res, 200, { ok: true });
   },
 };
 
-function start() {
+async function start() {
+  // The ids carry on from the highest one stored, even with the log off: the import, and an
+  // instance that turns it back on, must never hand out an id twice.
+  const { rows } = await database().query('SELECT coalesce(max(id), 0) AS top FROM audit_events');
+  auditSeq = rows[0].top;
   if (AUDIT_ON) {
-    compactAudit();                                // prune on boot, seed auditSeq/auditCount
+    await compactAudit();                          // prune on boot, seed auditCount
     setInterval(compactAudit, 3600000).unref();    // honour AUDIT_DAYS on an idle instance too
   }
 }
 
-export { audit, AUDIT_ON, AUDIT_IP, AUDIT_MAX, AUDIT_DAYS };
+export { audit, auditPending, runRequest, AUDIT_ON, AUDIT_IP, AUDIT_MAX, AUDIT_DAYS };
 export const create = () => ({ routes, start });

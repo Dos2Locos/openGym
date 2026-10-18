@@ -2,7 +2,7 @@
    only with the owner's proof, unique across profiles, typed at sign-in and at a reset in place of
    the name — with the same pause behind both — and never written out in full anywhere but the
    owner's own account row and the admin's user list. Same harness as server-password.test.js. */
-import { pgTest as test, pgBefore as before, serverDb, storedDb } from './helpers.mjs';
+import { pgTest as test, pgBefore as before, serverDb, storedDb, storedAudit, storedAuditText } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -94,7 +94,7 @@ async function startServer(t, { env = {}, users = [], creds = [], invites = [] }
     return { status: r.status, body: await r.json(), headers: r.headers, cookie: setCookie ? setCookie.split(';')[0] : null };
   };
   h.db = async () => (await storedDb(dataDir));
-  h.audit = () => { try { return fs.readFileSync(path.join(dataDir, 'audit.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l)); } catch { return []; } };
+  h.audit = () => storedAudit(dataDir);
   return h;
 }
 const user = (id, name, extra = {}) => ({ id, name, created: new Date().toISOString(), ...extra });
@@ -104,8 +104,8 @@ const signIn = (h, body, ip) => h.req('POST', '/api/login/password', { body, ip 
 const setEmail = (h, cookie, body, ip) => h.req('POST', '/api/account/email', { body, cookie, ip });
 const WRONG = { error: 'wrong name or password', code: 'bad-credentials' };
 // Nothing in the audit log, the process output or db.json's neighbours may carry the address.
-const leaks = (h, needle) => {
-  const audit = (() => { try { return fs.readFileSync(path.join(h.dataDir, 'audit.log'), 'utf8'); } catch { return ''; } })();
+const leaks = async (h, needle) => {
+  const audit = (await storedAuditText(h.dataDir));
   return audit.toLowerCase().includes(needle) || h.log.toLowerCase().includes(needle);
 };
 
@@ -167,10 +167,10 @@ test('a wrong password, an unknown address and an address without a password get
     assert.equal(r.status, 401, identifier);
     assert.deepEqual(r.body, WRONG);
   }
-  const fails = h.audit().filter(e => e.ev === 'auth.password.fail');
+  const fails = (await h.audit()).filter(e => e.ev === 'auth.password.fail');
   assert.ok(fails.some(e => e.uid === 'u1' && e.msg === 'bad-password'));
   assert.equal(fails.filter(e => e.msg === 'unknown-email').length, 2);
-  assert.equal(leaks(h, 'example.com'), false);
+  assert.equal(await leaks(h, 'example.com'), false);
 });
 
 test('a profile name with an "@" in it still signs in by name', async t => {
@@ -190,7 +190,7 @@ test('wrong passwords by name and by e-mail count against the one account: switc
     assert.equal(r.status, 429, JSON.stringify(body));
     assert.equal(r.body.code, 'locked');
   }
-  assert.ok(h.audit().some(e => e.ev === 'auth.password.locked' && e.uid === 'u1'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.password.locked' && e.uid === 'u1'));
   // An address nobody has is paused the same way on its own, as typed — and pauses nobody else.
   const h2 = await startServer(t, { users: [withPassword('u1', 'Ana', { email: 'ana@example.com' })] });
   for (let i = 0; i < 6; i++) await signIn(h2, { identifier: 'ghost@example.com', password: 'wrong ' + i }, `198.51.100.${80 + i}`);
@@ -257,14 +257,14 @@ test('setting, changing and removing the address needs the owner’s proof, neve
   assert.equal((await h.db()).users.find(u => u.id === 'u2').email, 'bea@example.com');
 
   // The log says what happened and with which proof, with the address masked.
-  const evs = h.audit().filter(e => e.ev.startsWith('auth.email.'));
+  const evs = (await h.audit()).filter(e => e.ev.startsWith('auth.email.'));
   assert.deepEqual(evs.filter(e => e.ok).map(e => [e.ev, e.uid, e.msg]), [
     ['auth.email.set', 'u1', 'password · a…@e…'],
     ['auth.email.change', 'u1', 'password · a…@e…'],
     ['auth.email.remove', 'u1', 'password'],
     ['auth.email.set', 'u2', 'passkey · b…@e…']
   ]);
-  assert.equal(leaks(h, 'example.com'), false);
+  assert.equal(await leaks(h, 'example.com'), false);
 });
 
 test('an address is unique across profiles, case-insensitively, and never another password holder’s name', async t => {
@@ -278,7 +278,7 @@ test('an address is unique across profiles, case-insensitively, and never anothe
     assert.deepEqual(r.body, { error: 'another profile already uses this e-mail address', code: 'email-taken' });
   }
   assert.equal((await h.db()).users.find(u => u.id === 'u2').email, undefined);
-  assert.ok(h.audit().some(e => e.ev === 'auth.email.fail' && e.uid === 'u2' && e.msg === 'email-taken'));
+  assert.ok((await h.audit()).some(e => e.ev === 'auth.email.fail' && e.uid === 'u2' && e.msg === 'email-taken'));
   // The other way round: a profile whose name is someone's address cannot take a password.
   const h2 = await startServer(t, { users: [withPassword('u1', 'Ana', { email: 'ana@example.com' }), user('u2', 'ana@example.com')] });
   const opts = await h2.req('GET', '/api/account/password', { cookie: `gymsid=${mintSession('u2')}` });
@@ -296,7 +296,7 @@ test('an address is unique across profiles, case-insensitively, and never anothe
   assert.equal(r.status, 200);
   assert.equal((await h.db()).users.find(u => u.name === 'Dee').email, 'dee@example.com');
   assert.equal((await signIn(h, { identifier: 'dee@example.com', password: GOOD }, '198.51.100.154')).status, 200);
-  assert.equal(leaks(h, 'example.com'), false);
+  assert.equal(await leaks(h, 'example.com'), false);
 });
 
 test('on an invite-only instance signup says nothing about addresses without a valid invite, and a refusal keeps the invite', async t => {
@@ -315,7 +315,7 @@ test('on an invite-only instance signup says nothing about addresses without a v
       assert.equal(r.body.code, 'invite');
     }
   }
-  assert.equal(h.audit().some(e => e.msg === 'email-taken'), false);
+  assert.equal((await h.audit()).some(e => e.msg === 'email-taken'), false);
   // With a valid code the address in use is refused, and the code is still there to use.
   let r = await h.req('POST', '/api/register/password', { body: { name: 'Dee', password: GOOD, email: 'ANA@example.com', code: 'goodcode' }, ip: '198.51.100.180' });
   assert.equal(r.status, 409); assert.equal(r.body.code, 'email-taken');
