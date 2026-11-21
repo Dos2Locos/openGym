@@ -83,16 +83,17 @@ Tareas sueltas que no son un cambio:
 
 ---
 
-## 3. Punto de partida (código actual)
+## 3. Punto de partida (código de partida, antes de B1 y B2)
 
 - **Administración**: `frontend/src/views/Admin.jsx` (415 líneas) + `AdminCoach.jsx` (497) +
   `frontend/src/admin.css`. Una sola página estrecha de tarjetas, solo en inglés, pensada para
   "mirarse dos veces al año". El detalle de usuario es un bottom sheet.
-- **Roles**: solo `isAdmin` (`api/server.js:150`, `user.admin` o `ADMIN_UIDS`). No hay relación
-  entre usuarios.
-- **Datos**: `db.json` en memoria y síncrono (`db.users` ×32, `saveDb()` ×32 en `server.js`) y un
-  `state-<uid>.json` por usuario, escrito por su cliente con `_rev` y 409 en conflicto. Desde B2,
-  PostgreSQL con `api/` dividido en módulos (`openspec/changes/server-modules-postgres`).
+- **Roles**: solo `isAdmin` (`api/accounts.js:7`, `user.admin` o `ADMIN_UIDS`; antes de B2 estaba en
+  `api/server.js`). No hay relación entre usuarios.
+- **Datos**: `db.json` en memoria y síncrono (antes de B2, en `api/server.js`, que tenía 2.778
+  líneas) y un `state-<uid>.json` por usuario, escrito por su cliente con `_rev` y 409 en conflicto.
+  Desde B2, PostgreSQL con `api/` dividido en módulos (`api/modules/`, `api/db/`;
+  `openspec/changes/server-modules-postgres`). Quien guarda ahora es `api/storage.js:saveDb`.
 - **Otros lectores de `DATA_DIR`**: `api/coach/jobs.js` (su propio `readState`),
   `api/equipment.js`, `api/media.js`, `mcp/src/state.js`. Todos deben pasar por la nueva capa.
 - **Privacidad**: `GET /api/admin/user` devolvía el historial completo aunque la página dijera que
