@@ -135,6 +135,7 @@ const TAGS = {
   // spec needs a line here.
   coach: { title: 'AI Coach', side: 'Plans, reviews, debriefs' },
   equipment: { title: 'Equipment', side: 'Added equipment types &amp; proposals' },
+  professional: { title: 'Professionals', side: 'Links between a professional &amp; their athletes' },
   admin: { title: 'Admin', side: 'Users, invites, audit log, Coach' }
 }
 

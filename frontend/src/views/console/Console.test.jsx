@@ -531,6 +531,16 @@ describe('the professional area', () => {
     expect(mocks.calls.filter(p => p.includes('/training'))).toHaveLength(2)
   })
 
+  it('the students list searches by name', async () => {
+    mocks.store.user = PRO
+    mocks.answers['/api/pro/athletes'] = { athletes: [...ATHLETES.athletes, { linkId: 'l2', athlete: { id: 'u3', name: 'Bruno' }, scopes: [], since: null }] }
+    const page = open('/console/pro/students?q=bru')
+    await settle()
+    expect(rowNames(page).length + page.querySelectorAll('.con-table tbody tr').length).toBeGreaterThan(0)
+    expect(page.textContent).toContain('Bruno')
+    expect(page.textContent).not.toContain('Ana')
+  })
+
   it('a student who shares nothing shows no reading and none is requested', async () => {
     mocks.store.user = PRO
     mocks.answers['/api/pro/athletes'] = { athletes: [{ ...ATHLETES.athletes[0], scopes: [] }] }
