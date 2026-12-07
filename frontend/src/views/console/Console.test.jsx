@@ -441,4 +441,22 @@ describe('activity log', () => {
     expect(mocks.calls.at(-1)).toContain('cat=fail')
     expect([...page.querySelectorAll('.con-row-t')].map(r => r.textContent)).toEqual(['Sign-in failed failed'])
   })
+
+  // B3: what professionals and athletes do about links and codes has its own chip, and each of
+  // its events reads as a sentence rather than a dotted name.
+  it('has a Professionals filter, and says what each professional event was', async () => {
+    mocks.answers['/api/admin/audit'] = path => Promise.resolve(path.includes('cat=pro')
+      ? { events: [ev(5, 'pro.link.accept'), ev(6, 'pro.code.fail', false), ev(7, 'pro.denied', false)], total: 3, enabled: true, retention: {} }
+      : { events: [ev(1, 'auth.login.ok')], total: 1, enabled: true, retention: {} })
+    const page = open('/console/activity')
+    await settle()
+    act(() => button(page, 'Professionals').click())
+    await settle()
+    expect(mocks.calls.at(-1)).toContain('cat=pro')
+    expect([...page.querySelectorAll('.con-row-t')].map(r => r.textContent)).toEqual([
+      'Accepted a link with a professional',
+      'Redeeming a professional code failed failed',
+      'Blocked a professional from reaching an athlete’s data failed'
+    ])
+  })
 })

@@ -2650,4 +2650,5 @@ export default {
   'wrong professional codes': '錯誤的專業人員代碼',
   'that code is not theirs, or does not exist': '該代碼不屬於他們，或不存在',
   'that link does not share this': '該連結並未分享這項內容',
+  'Professionals': '專業人員',
 }

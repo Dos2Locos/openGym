@@ -2677,4 +2677,5 @@ export default {
   'wrong professional codes': 'falsche Profi-Codes',
   'that code is not theirs, or does not exist': 'dieser Code gehört ihnen nicht oder existiert nicht',
   'that link does not share this': 'diese Verknüpfung gibt das nicht frei',
+  'Professionals': 'Profis',
 }

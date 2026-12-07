@@ -2736,4 +2736,5 @@ export default {
   'wrong professional codes': 'ভুল পেশাদার কোড',
   'that code is not theirs, or does not exist': 'কোডটি তাদের নয়, অথবা নেই',
   'that link does not share this': 'এই সংযোগ এটি ভাগ করে না',
+  'Professionals': 'পেশাদাররা',
 }

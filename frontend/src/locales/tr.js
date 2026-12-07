@@ -2657,4 +2657,5 @@ export default {
   'wrong professional codes': 'yanlış uzman kodları',
   'that code is not theirs, or does not exist': 'bu kod onlara ait değil ya da yok',
   'that link does not share this': 'bu bağlantı bunu paylaşmıyor',
+  'Professionals': 'Uzmanlar',
 }

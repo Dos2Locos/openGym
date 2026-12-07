@@ -207,6 +207,23 @@ Read this before hosting openGym for anyone other than yourself.
   (`api/media.js`). The server never fetches anything a user supplies here: an exercise's link
   is only ever opened by its owner's own tap, in a new browsing context with
   `noopener,noreferrer`, and the Coach cannot write one.
+- **A professional reads an athlete only with the athlete's consent, and every read is recorded.**
+  An admin can give an account the *professional* mark (independent of admin: one account can hold
+  both) and can *ask* an athlete to link with one, but only the athlete accepts a link and chooses
+  its scopes (`training`, `health`; none by default), and only the athlete can widen them. The
+  athlete or the professional can break a link at any time; an admin can only withdraw one that
+  is still waiting. Every `/api/pro/*` route that delivers an athlete's data checks, on each
+  request and against the database (there is no cache to outlive a broken link), the session, the
+  mark, an active link and the scope (`authorizeProfessional` in `api/session.js`); a refusal is
+  the same 403 for an athlete that does not exist as for one in someone else's list, and is logged.
+  What is delivered is a projection on a whitelist (`api/pro/training.js`), never the stored
+  document: no notes, photos, measurements, weigh-ins or health data. Each reading writes a row to
+  `professional_access_log` **in the same transaction as the read**, so nothing is delivered
+  without its entry; the table has no foreign keys, keeps the account names as they were, and is
+  not touched by clearing the activity log. Professional codes (12 characters, 60 bits) are stored
+  only as a SHA-256 and their last four characters, last at most 30 days, can be revoked at once,
+  and redeeming them is throttled like a password and answers the same for every unusable code.
+  Nothing a professional can call writes to an athlete's state.
 - **There is an activity log.** Sign-ins, sign-outs, failed and refused attempts, and every admin
   action are recorded in the database (`audit_events`, one row per event, never rewritten), and
   shown in the admin console. It is on by default (`AUDIT_LOG=0` disables it) and capped at `AUDIT_MAX` events /
@@ -239,7 +256,7 @@ Read this before hosting openGym for anyone other than yourself.
   telemetry tracks of MP4/MOV videos are blanked, but WebM videos are uploaded as recorded, and a
   client other than the app can upload a file with its metadata intact — readable, still, only by
   that same profile.
-- **Admins manage accounts, not training data.** A user listed in `ADMIN_UIDS` (or flagged
+- **Admins manage accounts, not training data.** (An admin who also holds the professional mark still needs an athlete's consent, like any professional.) A user listed in `ADMIN_UIDS` (or flagged
   `admin: true` on their account) sees every account's metadata and counts — not its workouts,
   weights or measurements — can disable or delete accounts, and can create or revoke invite codes
   (the `/api/admin/*` routes in `api/modules/admin.js`). The data itself is still readable by

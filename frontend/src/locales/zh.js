@@ -2657,4 +2657,5 @@ export default {
   'wrong professional codes': '错误的专业人员代码',
   'that code is not theirs, or does not exist': '该代码不属于他们，或不存在',
   'that link does not share this': '该关联并未分享这项内容',
+  'Professionals': '专业人员',
 }

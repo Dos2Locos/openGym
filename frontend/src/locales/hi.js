@@ -2657,4 +2657,5 @@ export default {
   'wrong professional codes': 'गलत पेशेवर कोड',
   'that code is not theirs, or does not exist': 'वह कोड उनका नहीं है, या मौजूद नहीं है',
   'that link does not share this': 'वह जुड़ाव इसे साझा नहीं करता',
+  'Professionals': 'पेशेवर',
 }

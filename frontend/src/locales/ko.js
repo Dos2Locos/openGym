@@ -2657,4 +2657,5 @@ export default {
   'wrong professional codes': '잘못된 전문가 코드',
   'that code is not theirs, or does not exist': '해당 코드가 본인 것이 아니거나 존재하지 않습니다',
   'that link does not share this': '해당 연결은 이 항목을 공유하지 않습니다',
+  'Professionals': '전문가',
 }

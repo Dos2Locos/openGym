@@ -2661,4 +2661,5 @@ export default {
   'wrong professional codes': 'неверные коды специалистов',
   'that code is not theirs, or does not exist': 'этот код им не принадлежит или не существует',
   'that link does not share this': 'эта связь этого не открывает',
+  'Professionals': 'Специалисты',
 }

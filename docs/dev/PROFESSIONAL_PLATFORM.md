@@ -20,7 +20,7 @@ Estado: `pendiente` → `propuesta` (cambio creado) → `en curso` → `hecha` (
 | B2 | `server-modules-postgres`    | B   | —              | hecha     |
 | A1 | `per-set-prescription`       | A   | —              | pendiente |
 | A2 | `rehab-self-managed`         | A   | (A1 recomend.) | pendiente |
-| B3 | `professional-roles-consent` | B   | B1, B2         | propuesta |
+| B3 | `professional-roles-consent` | B   | B1, B2         | en curso  |
 | A3 | `phased-programmes`          | A   | A1, A2, #159   | pendiente |
 | B4a| `pro-templates-assignments`  | B   | B3, A1         | pendiente |
 | B4b| `pro-shared-library`         | B   | B3, A1         | pendiente |

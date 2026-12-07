@@ -2668,4 +2668,5 @@ export default {
   'wrong professional codes': 'รหัสผู้เชี่ยวชาญที่ไม่ถูกต้อง',
   'that code is not theirs, or does not exist': 'รหัสนั้นไม่ใช่ของพวกเขา หรือไม่มีอยู่',
   'that link does not share this': 'การเชื่อมโยงนั้นไม่ได้แบ่งปันสิ่งนี้',
+  'Professionals': 'ผู้เชี่ยวชาญ',
 }

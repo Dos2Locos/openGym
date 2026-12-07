@@ -647,7 +647,10 @@ are not encrypted at rest — whoever can read that folder can see them.
 Two things make up an instance:
 
 - **the database** — every account and passkey, every profile's routines, workouts and weigh-ins,
-  the activity log, the equipment types your admins added and the AI Coach's settings;
+  the activity log, the equipment types your admins added and the AI Coach's settings, and, if you
+  use professionals, the links between them and their athletes (who agreed to share what), the
+  codes they handed out (only as hashes) and the record of every time a professional read an
+  athlete's data;
 - **`./data`** — `secret`, the key every session cookie is signed with and that stored Coach
   credentials are encrypted with, and `uploads/`, the photos and videos of custom exercises.
 
@@ -695,6 +698,10 @@ precisely so that a live credential does not end up in every backup you are told
 in `./coach-auth` needs backing up: if you lose it, sign the provider in again. API keys for the
 HTTPS providers (Anthropic, OpenAI, Gemini, a compatible endpoint) are in the database, encrypted
 with `./data/secret` — in the dump, and unreadable without the secret.
+
+The links, the codes and that access record exist only in the database: the JSON export below (and
+the files of earlier versions) carries each account's professional mark but not them, and says so
+when it runs. Restore from the dump if you need them back.
 
 To read the data without a database, `docker compose exec api node scripts/export-json.mjs --out
 /data/export` writes it out as the JSON files openGym used before PostgreSQL (`db.json`, one
