@@ -56,8 +56,8 @@ const count = async (pool, table) => (await pool.query(`SELECT count(*)::int AS 
 const INSTANCE = () => ({
   'db.json': {
     users: [
-      { id: 'u_ana', name: 'Ana', created: '2026-01-01T00:00:00.000Z', admin: true, sv: 2, lastPull: 1781234567890, pw: { h: 'scrypt$x', set: '2026-02-01T00:00:00.000Z' }, email: 'ana@example.com' },
-      { id: 'u_bea', name: 'Bea', created: '2026-01-02T00:00:00.000Z', invitedBy: 'INV1', lastReminder: '2026-10-01', fromAFutureVersion: { keep: [1, 2] } }
+      { id: 'u_ana', name: 'Ana', created: '2026-01-01T00:00:00.000Z', admin: true, sv: 2, lastPull: 1781234567890, pw: { h: 'scrypt$x', set: '2026-02-01T00:00:00.000Z' }, email: 'ana@example.com', age14: '2026-01-01', adult: '2026-03-01' },
+      { id: 'u_bea', name: 'Bea', created: '2026-01-02T00:00:00.000Z', invitedBy: 'INV1', lastReminder: '2026-10-01', age14: '2026-01-02', fromAFutureVersion: { keep: [1, 2] } }
     ],
     creds: [{ id: 'cred1', userId: 'u_ana', publicKey: 'pk', counter: 9, transports: ['internal'], created: '2026-01-01T00:00:00.000Z' }],
     subs: [{ userId: 'u_bea', endpoint: 'https://push.example/1', keys: { p256dh: 'p', auth: 'a' }, deviceId: 'dev_phone000', created: '2026-03-01T00:00:00.000Z' }],
