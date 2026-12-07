@@ -74,7 +74,10 @@ Tareas sueltas que no son un cambio:
 
 ### Preguntas abiertas
 
-- **Edad de consentimiento (menores)**: la LOPDGDD fija 14 años; hoy el registro no pide edad. Recomendado: limitar el servicio a mayores de 14 y no permitir el ámbito `health` a quien no declare ser mayor de edad. Pendiente de decidir (afecta a X1).
+- ~~**Edad de consentimiento (menores)**~~ Resuelta en X1: para crear una cuenta hay que declarar
+  tener al menos 14 años (LOPDGDD, art. 7), y para conceder datos de salud (a un profesional o al
+  AI Coach) hay que declarar ser mayor de edad. Se guarda solo la declaración, nunca la fecha de
+  nacimiento. Las cuentas anteriores no se bloquean.
 - ¿La consola del profesional es solo online? (Recomendado: sí; la app del alumno no.)
 - Lista inicial de técnicas del catálogo (ver A1).
 - ~~¿El vínculo profesional–alumno lo crea el admin (modelo hcke), el alumno con un código
