@@ -25,7 +25,7 @@ Estado: `pendiente` → `propuesta` (cambio creado) → `en curso` → `hecha` (
 | B4a| `pro-templates-assignments`  | B   | B3, A1         | pendiente |
 | B4b| `pro-shared-library`         | B   | B3, A1         | pendiente |
 | B4c| `pro-progress-dashboards`    | B   | B3, A2         | pendiente |
-| X1 | `health-data-privacy`        | —   | —  (acompaña a B3) | propuesta |
+| X1 | `health-data-privacy`        | —   | —  (acompaña a B3) | en curso |
 
 Tareas sueltas que no son un cambio:
 

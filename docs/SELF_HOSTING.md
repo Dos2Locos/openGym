@@ -309,6 +309,12 @@ or `AUDIT_IP=full`. Neither the browser's user-agent nor the passkey id of a fai
 ever stored: the first is a fingerprint, and the second would let you follow an unknown device
 from one attempt to the next.
 
+A professional's reads of an athlete's data have their own record, which the athlete sees under
+Settings → Professionals → *Who has seen my data*, and which is independent of `AUDIT_*`. It keeps
+entries as long as the athlete's account; set `PRO_ACCESS_RETENTION_DAYS` (a number of days) to
+have older ones deleted, checked hourly. Health data and its agreements are covered in
+[Health data](HEALTH_DATA.md).
+
 Two things worth expecting. **Guests never appear** — guest mode never talks to the server, so
 there is nothing to log, exactly as there is nothing for the rest of the dashboard to show. And
 **a disabled account goes quiet**: a disabled user is refused at the session check, so their only
@@ -653,6 +659,11 @@ Two things make up an instance:
   athlete's data;
 - **`./data`** — `secret`, the key every session cookie is signed with and that stored Coach
   credentials are encrypted with, and `uploads/`, the photos and videos of custom exercises.
+
+The database can hold **health data** (an athlete's limitations, who agreed to share them), so a
+dump is as sensitive as the instance itself. PostgreSQL's files and your backups are **not
+encrypted by openGym**: put `./postgres` on an encrypted volume and encrypt the dumps before they
+leave the machine ([Health data](HEALTH_DATA.md#security-measures)).
 
 Back up both, together:
 

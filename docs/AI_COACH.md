@@ -475,4 +475,22 @@ Coach UI exists anywhere in the client.
 
 The Coach programs training; it does not practise medicine. It is told never to diagnose, to
 stay conservative when someone describes pain rather than soreness, and to recommend a
-professional. **It is not a doctor or a physiotherapist. If something hurts, ask one.**
+professional. **It is not a doctor or a physiotherapist. If something hurts, ask one.** It also
+does not prescribe rehabilitation: asked for it, it says so and points to a health professional.
+That is a rule in its prompt and it is tested, not a guarantee against a model that ignores it.
+
+**Health consent.** What a person says they cannot do (`profile.limitations`) and a day marked as
+injured are health data, and they are sent only under a health consent of their own, apart from the
+general one. Without it the Coach still works, but its plans cannot take those limitations into
+account. It is versioned, needs a one-time declaration of being of legal age, shows the provider
+and the region the admin declared for it (Region in the console's AI Coach section; left empty, the
+notice warns the data may be handled outside the European Economic Area), and can be withdrawn
+from the Coach menu: from the next request nothing health-related is sent. People who used the
+Coach before are asked again, for this part only.
+
+**Free text is not filtered.** Session notes, messages and the notes in a profile are sent as
+written under the general consent and can contain health data; the consent screen says so. See
+[Health data](HEALTH_DATA.md) for the controller's side, including transfers to a provider
+outside the EEA.
+
+The Coach also tells people, visibly in the chat, that they are talking to an AI.

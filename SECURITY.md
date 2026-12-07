@@ -96,6 +96,14 @@ Read this before hosting openGym for anyone other than yourself.
 
 ### What it does
 
+- **Health data has its own gates.** A short catalogue of fields (`api/coach/core/health-fields.js`)
+  is held back from the AI Coach unless the user gave a separate, versioned health consent and
+  declared being of legal age, and from a professional unless the athlete accepted the health
+  notice on that link; both fail closed and a withdrawal applies on the next request. Every read by
+  a professional is recorded and shown to the athlete. Sign-up needs a declaration of being at
+  least 14, which is a declaration and not a verification. Storage encryption is the host's job.
+  See [docs/HEALTH_DATA.md](docs/HEALTH_DATA.md).
+
 - **Passkeys by default.** No email addresses, no email reset flow. Registration and login are
   verified server-side by `@simplewebauthn/server` against `expectedOrigin: ORIGIN` and
   `expectedRPID: RP_ID`, and the authenticator's signature counter is stored and updated on every
