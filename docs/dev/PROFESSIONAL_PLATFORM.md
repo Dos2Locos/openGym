@@ -17,7 +17,7 @@ Estado: `pendiente` → `propuesta` (cambio creado) → `en curso` → `hecha` (
 | ID | Cambio OpenSpec              | Vía | Depende de     | Estado    |
 |----|------------------------------|-----|----------------|-----------|
 | B1 | `console-admin-redesign`     | B   | —              | hecha     |
-| B2 | `server-modules-postgres`    | B   | —              | en curso  |
+| B2 | `server-modules-postgres`    | B   | —              | hecha     |
 | A1 | `per-set-prescription`       | A   | —              | pendiente |
 | A2 | `rehab-self-managed`         | A   | (A1 recomend.) | pendiente |
 | B3 | `professional-roles-consent` | B   | B1, B2         | pendiente |
