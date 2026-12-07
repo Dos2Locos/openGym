@@ -68,6 +68,17 @@ jobs:
 
   mcp:
     runs-on: ubuntu-latest
+    # The MCP server reads the api's PostgreSQL; its state tests make a database of their own.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -88,6 +99,19 @@ jobs:
 
   api:
     runs-on: ubuntu-latest
+    # The server keeps its data in PostgreSQL 17 (docs/SELF_HOSTING.md), so its tests need one:
+    # each test file creates a database of its own here and drops it (api/test/helpers.mjs testDb).
+    # CI=true makes a missing TEST_DATABASE_URL an error rather than a quiet skip.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test@localhost:5432/postgres
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -139,7 +163,13 @@ jobs:
 
       - name: the default image boots and serves, with no AI runtime in it
         run: |
-          docker run -d --name api-default -e DATA_DIR=/data -p 3000:3000 opengym-api:default
+          # The server keeps its data in PostgreSQL 17: it migrates the empty database at boot,
+          # and that is part of what this proves.
+          docker network create api-net
+          docker run -d --name api-db --network api-net -e POSTGRES_PASSWORD=ci postgres:17-alpine
+          for i in $(seq 1 30); do docker exec api-db pg_isready -U postgres >/dev/null 2>&1 && break; sleep 1; done
+          docker run -d --name api-default --network api-net -e DATA_DIR=/data \
+            -e DATABASE_URL=postgres://postgres:ci@api-db:5432/postgres -p 3000:3000 opengym-api:default
           for i in $(seq 1 30); do
             curl -fsS http://localhost:3000/api/config >/dev/null 2>&1 && break
             sleep 1
@@ -149,7 +179,9 @@ jobs:
           # the AI dependency out of the image an owner gets when they never asked for it.
           docker run --rm opengym-api:default node -e \
             'import("@anthropic-ai/claude-agent-sdk").then(()=>{console.error("AI runtime present in the default image");process.exit(1)},()=>process.exit(0))'
-          docker rm -f api-default
+          docker logs api-default 2>&1 | grep -q 'applied migration 001-initial.sql'
+          docker rm -f api-default api-db
+          docker network rm api-net
 
       - name: the coach image carries a runnable Agent SDK
         run: |

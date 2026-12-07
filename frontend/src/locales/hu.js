@@ -2340,6 +2340,8 @@ export default {
   'Clear search and filters': 'Keresés és szűrők törlése',
   'Clear the activity log?': 'Törlöd a tevékenységnaplót?',
   'Cleared the activity log': 'Törölte a tevékenységnaplót',
+  'Moved the data from files into the database': 'Áthelyezte az adatokat a fájlokból az adatbázisba',
+  'Started without checking the old data files (LEGACY_IMPORT=ignore)': 'A régi adatfájlok ellenőrzése nélkül indult el (LEGACY_IMPORT=ignore)',
   'Cleared unused photos and videos': 'Törölte a nem használt fotókat és videókat',
   'Coach test passed ✅': 'Edző-teszt sikeres ✅',
   'Code revoked': 'Kód visszavonva',

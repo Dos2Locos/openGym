@@ -33,8 +33,9 @@ checks for updates itself. Get it from the
 
 ### Where is my data?
 
-On a self-hosted instance, in the `./data` folder next to `docker-compose.yml`: one JSON file per
-profile plus the account list. Back up that folder and you've backed up everything. In the phone app
+On a self-hosted instance, in the PostgreSQL database that runs beside it (`./postgres` next to
+`docker-compose.yml`), plus `./data` for the session key and uploaded photos. A `pg_dump` and that
+folder are the whole instance ([backups](SELF_HOSTING.md#6-backups)). In the phone app
 it's in the app's private storage. In guest mode it's only in that browser. You can export
 everything as one file at any time under **Settings → Data & backup**.
 

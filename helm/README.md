@@ -1,6 +1,7 @@
 # openGym Helm chart
 
-Installs openGym on Kubernetes: the API and the web container in a single pod, a PVC for the data, a
+Installs openGym on Kubernetes: the API and the web container in a single pod, PostgreSQL 17 as a
+StatefulSet beside it (or a database of your own), a PVC for the session secret and uploads, a
 Service, and optionally an Ingress or a Gateway API HTTPRoute with a cert-manager certificate. It
 deploys the same thing as the plain manifests in [`kubernetes/`](../kubernetes), but lets you set
 everything from values.
@@ -115,12 +116,33 @@ choose the address that gets recorded.
 
 | Key | Default | |
 |---|---|---|
-| `persistence.data.size` | `2Gi` | Accounts, passkeys, workouts, uploads, session secret. **Back this up.** |
+| `persistence.data.size` | `2Gi` | The session secret and uploads. **Back this up**, with a dump of the database. |
 | `persistence.data.storageClass` | `""` | `""` uses the cluster default. |
 | `persistence.data.existingClaim` | `""` | Uses a PVC you already have instead of creating one. |
 
 The chart keeps the PVC on `helm uninstall` (`helm.sh/resource-policy: keep`). To get rid of
 the data, delete it by hand.
+
+### Database
+
+| Key | Default | |
+|---|---|---|
+| `postgresql.enabled` | `true` | Runs the bundled PostgreSQL (`postgres:17-alpine`, one pod, its own PVC). |
+| `postgresql.auth.password` | `""` | Generated on the first install and kept on upgrades (in the `<release>-postgresql` Secret, kept on uninstall). One of your own must be URL-safe. |
+| `postgresql.auth.existingSecret` | `""` | A Secret of yours with the password under `POSTGRES_PASSWORD`. |
+| `postgresql.persistence.size` | `5Gi` | Kept on uninstall, like the data PVC. |
+| `database.url` | `""` | A PostgreSQL 17+ of your own; turns the bundled one off. Stored in the api Secret. |
+| `database.existingSecret` / `existingSecretKey` | `""` / `DATABASE_URL` | Or the URL from a Secret of yours. |
+
+Back the database up with `pg_dump`, never by copying its volume while it runs:
+
+```bash
+kubectl exec <release>-opengym-postgresql-0 -- pg_dump -U opengym -Fc opengym > opengym.dump
+```
+
+Upgrading a release from before the database (1.4 and earlier) keeps its data PVC: on its first
+start the API imports the files it finds there into the new, empty database and leaves them as
+they were ([details](../docs/SELF_HOSTING.md#upgrading-from-the-file-layout)).
 
 The exercise stills and animations are part of the web image, so there is no media volume. Charts
 before openGym 1.4.0 created a `<release>-media` PVC for a download; after upgrading it is no
@@ -139,9 +161,9 @@ and `api/web.livenessProbe`/`readinessProbe` work the way they do in any Helm ch
 
 ## Always one replica
 
-The API stores its data in JSON files on a single `ReadWriteOnce` volume, so the chart always runs
-one replica with the `Recreate` strategy, and there is no autoscaler. A second API process would be
-a second writer to the same files.
+The API keeps the accounts in memory between writes and takes a lock on the database at start-up, so
+a second API process against the same database refuses to start. The chart always runs one replica
+with the `Recreate` strategy, and there is no autoscaler.
 
 ## Moving from `kubectl apply -k kubernetes/`
 

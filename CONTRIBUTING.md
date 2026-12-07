@@ -8,7 +8,8 @@ to keep it that way: easy to read, easy to self-host.
 ```
 frontend/  React + Vite app (src/views, src/components, src/store, src/lib). Builds to static files.
            android/ and ios/ are the Capacitor shells for the standalone app (docs/MOBILE.md).
-api/       Backend: server.js on plain node:http, two dependencies (@simplewebauthn/server, web-push).
+api/       Backend on plain node:http: server.js assembles modules/, db/ is the PostgreSQL layer.
+           Dependencies: @simplewebauthn/server, web-push, undici, pg.
            coach/ is the optional AI coach; openapi.yaml documents every route.
 web/       Multi-stage Dockerfile (builds the frontend, serves it with nginx) and the nginx template.
 mcp/       Optional read-only MCP server for LLM clients (Claude Desktop, Cursor, ...). Not in the
@@ -28,14 +29,17 @@ docker compose up -d --build      # api + web on :8080
 
 cd frontend && npm install && npm run dev   # hot reload, proxies /api to :3000
 cd frontend && npm test                     # training logic, locales, components
+# api and mcp: the tests that store data need a PostgreSQL 17 (api/test/README.md)
+docker run -d --name opengym-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17-alpine
+export TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:55432/postgres
 cd api && npm test
 cd mcp && npm test
 ```
 
 ## Guidelines
 
-- **Keep it dependency-light.** The frontend uses React, React Router and Zustand; `api/` has two
-  dependencies. A new dependency on either side is a hard sell.
+- **Keep it dependency-light.** The frontend uses React, React Router and Zustand; `api/` has four
+  dependencies (`pg`, for PostgreSQL, the latest and deliberate one). A new dependency on either side is a hard sell.
 - **Match the style.** Small components, clear names, comments only where the *why* isn't obvious.
   State lives in the Zustand store (`src/store`), pure helpers in `src/lib`. There is no linter or
   formatter config, so follow the surrounding code.

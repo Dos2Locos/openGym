@@ -6,7 +6,7 @@
      outside the per-route try/catch, and the users after it still get their reminders.
    Real server.js in a child. The tick runs every 10 s, so the second
    test waits on the log rather than on a fixed sleep. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb, storedDb, plantState, storedState } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -37,7 +37,7 @@ async function startServer(t, subs = []) {
   fs.writeFileSync(path.join(dataDir, 'db.json'), JSON.stringify({ users: USERS, creds: [], subs, invites: [] }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', REMINDER_TICK_MS: '300' }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', REMINDER_TICK_MS: '300' }
   });
   const h = { api: '', dataDir, child, log: '' };
   child.stdout.on('data', d => h.log += d);
@@ -53,14 +53,13 @@ async function startServer(t, subs = []) {
 test('PUT /api/data refuses a state whose workouts or routines is not an array', async t => {
   const h = await startServer(t);
   const put = state => fetch(`${h.api}/api/data`, { method: 'PUT', headers: cookie, body: JSON.stringify({ state }) });
-  const file = path.join(h.dataDir, 'state-u_test_1.json');
 
   for (const bad of [{ workouts: {} }, { workouts: 'abc' }, { workouts: 7 }, { workouts: true }, { routines: {} }, { routines: 'r1' }, { workouts: [], routines: {} }]) {
     const r = await put({ _ts: 1, ...bad });
     assert.equal(r.status, 400, JSON.stringify(bad));
     assert.deepEqual(await r.json(), { error: 'invalid state' }, JSON.stringify(bad));
   }
-  assert.equal(fs.existsSync(file), false, 'nothing landed on disk');
+  assert.equal(await storedState(h.dataDir, 'u_test_1'), null, 'nothing was stored');
 
   // the shapes real clients send still go through: arrays, the field left out, or null.
   // (Something of the profile has to be in there — a document that is only `_ts`/`_rev` is the
@@ -68,14 +67,14 @@ test('PUT /api/data refuses a state whose workouts or routines is not an array',
   assert.equal((await put({ _ts: 2, workouts: [], routines: [] })).status, 200);
   assert.equal((await put({ _ts: 3, unit: 'kg' })).status, 200);
   assert.equal((await put({ _ts: 4, workouts: null, routines: null })).status, 200);
-  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8'))._ts, 4);
+  assert.equal((await storedState(h.dataDir, 'u_test_1'))._ts, 4);
 });
 
 test('a non-array workouts on disk is logged and skipped by the reminder tick; the next user still fires', async t => {
   const keys = { p256dh: 'p', auth: 'a' };
   // localhost resolves to a loopback address, which PUSH_AGENT refuses — the send that follows the
   // reminder fails locally and quietly, with no socket leaving this machine
-  const subs = USERS.map(u => ({ userId: u.id, endpoint: 'https://localhost/x', keys, created: new Date().toISOString() }));
+  const subs = USERS.map(u => ({ userId: u.id, endpoint: 'https://localhost/x-' + u.id, keys, created: new Date().toISOString() }));
   const h = await startServer(t, subs);
 
   const routines = [{ id: 'r1', name: 'Full body', emoji: '💪', ex: [] }];
@@ -89,15 +88,15 @@ test('a non-array workouts on disk is logged and skipped by the reminder tick; t
   // The tick re-reads each state file every pass and only acts when the reminder is for the
   // current minute, so both files are rewritten with "now" until the log shows the tick has done
   // its work — a minute rolling over mid-wait cannot make it miss.
-  const seed = () => {
+  const seed = async () => {
     const reminder = { on: true, time: nowHHMM(), tz: 'UTC' };
-    fs.writeFileSync(path.join(h.dataDir, 'state-u_test_1.json'), JSON.stringify({ reminder, routines, week, workouts: {} }));
-    fs.writeFileSync(path.join(h.dataDir, 'state-u_test_2.json'), JSON.stringify({ reminder, routines, week, workouts: [] }));
+    await plantState(h.dataDir, 'u_test_1', { reminder, routines, week, workouts: {} });
+    await plantState(h.dataDir, 'u_test_2', { reminder, routines, week, workouts: [] });
   };
   const done = () => /reminder tick u_test_1/.test(h.log) && /reminder firing u_test_2 r1/.test(h.log);
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline && !done() && h.child.exitCode === null) {
-    seed();
+    await seed();
     await new Promise(r => setTimeout(r, 500));
   }
 
@@ -105,7 +104,7 @@ test('a non-array workouts on disk is logged and skipped by the reminder tick; t
   assert.match(h.log, /reminder tick u_test_1 TypeError/, h.log);
   assert.match(h.log, /reminder firing u_test_2 r1/, h.log);
   assert.equal((await fetch(`${h.api}/api/health`)).status, 200);
-  const db = JSON.parse(fs.readFileSync(path.join(h.dataDir, 'db.json'), 'utf8'));
+  const db = (await storedDb(h.dataDir));
   assert.ok(db.users.find(u => u.id === 'u_test_2').lastReminder, 'the good user\'s reminder was recorded');
 });
 
@@ -118,7 +117,7 @@ const hhmmMinusMinutes = m => {
   const g = type => parts.find(p => p.type === type)?.value;
   return { hhmm: `${g('hour')}:${g('minute')}`, sameDay: d.getUTCDate() === new Date().getUTCDate() };
 };
-const goodState = (time, over = {}) => JSON.stringify({
+const goodState = (time, over = {}) => ({
   reminder: { on: true, time, tz: 'UTC' },
   routines: [{ id: 'r1', name: 'Full body', emoji: '💪', ex: [] }],
   week: { 0: 'r1', 1: 'r1', 2: 'r1', 3: 'r1', 4: 'r1', 5: 'r1', 6: 'r1' },
@@ -132,14 +131,14 @@ test('a reminder whose minute passed 3 minutes ago still fires — once', async 
   const late = hhmmMinusMinutes(3);
   if (!late.sameDay) return t.skip('just after midnight UTC — a same-day window cannot be set up');
   const h = await startServer(t, [sub]);
-  fs.writeFileSync(path.join(h.dataDir, 'state-u_test_1.json'), goodState(late.hhmm));
+  await plantState(h.dataDir, 'u_test_1', goodState(late.hhmm));
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline && !firings(h.log)) await wait(300);
   assert.equal(firings(h.log), 1, h.log);
   // several more ticks: the date-level dedupe holds inside the window
   await wait(1500);
   assert.equal(firings(h.log), 1, 'fired again inside the window');
-  const db = JSON.parse(fs.readFileSync(path.join(h.dataDir, 'db.json'), 'utf8'));
+  const db = (await storedDb(h.dataDir));
   assert.ok(db.users.find(u => u.id === 'u_test_1').lastReminder, 'the day is recorded');
 });
 
@@ -148,17 +147,16 @@ test('a reminder 20 minutes past is not delivered late, and a day already traine
   const late = hhmmMinusMinutes(2);
   if (!stale.sameDay || !late.sameDay) return t.skip('just after midnight UTC — a same-day window cannot be set up');
   const h = await startServer(t, [sub]);
-  const file = path.join(h.dataDir, 'state-u_test_1.json');
-  fs.writeFileSync(file, goodState(stale.hhmm));
+  await plantState(h.dataDir, 'u_test_1', goodState(stale.hhmm));
   await wait(1500);   // several ticks
   assert.equal(firings(h.log), 0, `20 minutes late must stay silent:\n${h.log}`);
   // inside the window but today's workout is already logged
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  fs.writeFileSync(file, goodState(late.hhmm, { workouts: [{ id: 'w1', d: today }] }));
+  await plantState(h.dataDir, 'u_test_1', goodState(late.hhmm, { workouts: [{ id: 'w1', d: today }] }));
   await wait(1500);
   assert.equal(firings(h.log), 0, `a trained day must stay silent:\n${h.log}`);
   // inside the window, nothing logged, but today carries a day note (#261): excused, silent
-  fs.writeFileSync(file, goodState(late.hhmm, { dayNotes: { [today]: { tag: 'sick', _ts: 1 } } }));
+  await plantState(h.dataDir, 'u_test_1', goodState(late.hhmm, { dayNotes: { [today]: { tag: 'sick', _ts: 1 } } }));
   await wait(1500);
   assert.equal(firings(h.log), 0, `a day noted as sick must stay silent:\n${h.log}`);
 });
@@ -172,7 +170,7 @@ test('a null entry in workouts or routines does not cost that profile its remind
   const late = hhmmMinusMinutes(2);
   if (!late.sameDay) return t.skip('just after midnight UTC — a same-day window cannot be set up');
   const h = await startServer(t, [sub]);
-  fs.writeFileSync(path.join(h.dataDir, 'state-u_test_1.json'), goodState(late.hhmm, {
+  await plantState(h.dataDir, 'u_test_1', goodState(late.hhmm, {
     workouts: [null, { id: 'w1', d: '2026-01-01' }],
     routines: [null, { id: 'r1', name: 'Full body', emoji: '💪', ex: [] }]
   }));

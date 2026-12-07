@@ -135,6 +135,17 @@
             WEB_PORT=''${OPENGYM_WEB_PORT:-8080}
             mkdir -p "$DATA_DIR"
 
+            # A PostgreSQL of its own, in $DATA_DIR/postgres, listening only on a socket in a
+            # temporary directory: kept between runs like the rest of the data, gone with it.
+            PGDATA="$DATA_DIR/postgres"
+            PGSOCK=$(mktemp -d)
+            if [ ! -f "$PGDATA/PG_VERSION" ]; then
+              ${pkgs.postgresql_17}/bin/initdb -D "$PGDATA" -U opengym --auth=trust >/dev/null
+            fi
+            ${pkgs.postgresql_17}/bin/pg_ctl -D "$PGDATA" -o "-k $PGSOCK -c listen_addresses=" -l "$DATA_DIR/postgres.log" -w start >/dev/null
+            ${pkgs.postgresql_17}/bin/createdb -h "$PGSOCK" -U opengym opengym 2>/dev/null || true
+            export DATABASE_URL="postgresql://opengym@/opengym?host=$PGSOCK"
+
             export PORT="$API_PORT"
             export DATA_DIR
             export RP_ID=''${OPENGYM_RP_ID:-localhost}
@@ -149,6 +160,8 @@
             cleanup() {
               rm -rf "$CFGDIR"
               kill "$API_PID" 2>/dev/null || true
+              ${pkgs.postgresql_17}/bin/pg_ctl -D "$PGDATA" -m fast -w stop >/dev/null 2>&1 || true
+              rm -rf "$PGSOCK"
             }
             trap cleanup EXIT
 

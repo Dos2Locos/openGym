@@ -33,6 +33,19 @@ spec:
               value: opengym.example.com
             - name: ORIGIN
               value: https://opengym.example.com
+            # The database (postgresql.yaml). The password stays in its Secret; the URL is put
+            # together from it ($(VAR) expansion). For a PostgreSQL of your own, set DATABASE_URL
+            # from a Secret of yours instead and leave postgresql.yaml out of kustomization.yaml.
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: opengym-db
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              value: postgres://opengym:$(POSTGRES_PASSWORD)@opengym-postgres:5432/opengym
+            # On a first apply the database may still be pulling its image when the API starts.
+            - name: DATABASE_CONNECT_TIMEOUT_MS
+              value: "120000"
             # Everything else in .env.example (INVITE_ONLY, ADMIN_UIDS, FIRST_USER_ADMIN,
             # ALLOW_GUEST, DEFAULT_LANG, PASSWORD_LOGIN, the push keys, ...) goes here the
             # same way. FIRST_USER_ADMIN="1" makes the first profile created on an empty

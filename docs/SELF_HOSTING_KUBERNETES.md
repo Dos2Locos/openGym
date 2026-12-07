@@ -4,14 +4,17 @@ Example manifests for a small cluster, contributed from a K3s setup with the Gat
 cert-manager. Read [SELF_HOSTING.md](SELF_HOSTING.md) first: the passkey requirement (HTTPS,
 `RP_ID`, `ORIGIN`), the settings in `.env.example` and the backup advice apply here unchanged.
 
-openGym is pretty simple — a frontend and an API backend. The API keeps everything in plain JSON
-files on a volume. The exercise pictures and animations are part of the web image, so nothing is
-downloaded at start-up. There are only a few resources to create:
+openGym is pretty simple — a frontend, an API backend and its PostgreSQL. The exercise pictures
+and animations are part of the web image, so nothing is downloaded at start-up. There are only a
+few resources to create:
 
-- 1 PVC: `opengym-data` (users, passkeys, workouts, uploads, **back this one up**).
+- `kubernetes/postgresql.yaml`: PostgreSQL 17 as a one-pod StatefulSet with its own PVC,
+  `opengym-postgres`, and a Service only the namespace can reach. Its password comes from the
+  `opengym-db` Secret, which kustomize generates from `kubernetes/postgres.env`.
+- 1 PVC: `opengym-data` (the session secret and uploaded photos and videos).
 - 1 Deployment running the API and the web container in a single pod, for simplicity. It stays at
-  one replica with the `Recreate` strategy: the API's data is files on a `ReadWriteOnce` volume,
-  and two API processes must never write them at once.
+  one replica with the `Recreate` strategy: the API keeps the accounts in memory between writes and
+  refuses to start beside another API on the same database, and the data PVC is `ReadWriteOnce`.
 - An HTTPRoute (the example uses the Gateway API; an Ingress to the `opengym` Service on port 80
   works as well), plus a cert-manager Certificate for the hostname.
 
@@ -20,11 +23,24 @@ git clone https://github.com/DuarteSantos8/openGym   # or https://gitlab.com/Dua
 cd openGym
 # In kubernetes/deployment.yaml, set RP_ID and ORIGIN in spec.template.spec.containers[api].env
 # to your hostname, and the hostname in kubernetes/httproute.yaml.
+# The database password (letters and digits: it goes into the API's DATABASE_URL as it is):
+cp kubernetes/postgres.env.example kubernetes/postgres.env
+sed -i.bak "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" kubernetes/postgres.env
 kubectl apply -k kubernetes/
 ```
 
 Notes:
 
+- **Backups** are two things, as in [SELF_HOSTING.md](SELF_HOSTING.md#6-backups): a `pg_dump` of the
+  database — `kubectl exec -n fitness opengym-postgres-0 -- pg_dump -U opengym -Fc opengym >
+  opengym.dump` — and the `opengym-data` volume. Never copy the `opengym-postgres` volume while the
+  database runs.
+- **A PostgreSQL of your own** (17 or later): leave `postgresql.yaml` and the `secretGenerator` out
+  of `kustomization.yaml`, and set `DATABASE_URL` on the `api` container from a Secret of yours
+  instead of the two variables that build it.
+- **Upgrading from the file layout** (1.4 and earlier): apply the new manifests over the old ones,
+  keeping `opengym-data`. On its first start the API imports the files it finds there into the
+  empty database and leaves them as they were ([details](SELF_HOSTING.md#upgrading-from-the-file-layout)).
 - The web container listens on 8080 (`NGINX_PORT`), not on the image's default 80: it runs as
   uid 101, which can bind a port below 1024 only where the runtime sets
   `net.ipv4.ip_unprivileged_port_start=0`, as Docker does and most Kubernetes runtimes do not.

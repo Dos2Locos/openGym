@@ -3,8 +3,9 @@
 media/img/
 media/gif/
 
-# Runtime data — users, passkeys, per-user state, session secret
+# Runtime data — the session secret and uploads (data/), and the bundled PostgreSQL's files
 data/
+postgres/
 
 # Local config
 .env
@@ -33,3 +34,4 @@ docs/superpowers/plans/
 
 # OpenSpec
 openspec/
+kubernetes/postgres.env

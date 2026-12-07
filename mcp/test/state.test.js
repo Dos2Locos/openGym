@@ -1,122 +1,145 @@
-// Tests for mcp/src/state.js — the uid/config resolution and what a read failure looks like.
-// state.js reads OPENGYM_DATA at module load and caches module-globally, so each case stubs the
-// env and imports a fresh copy. Temp dirs only; nothing here touches a real profile.
-import { describe, test, expect, afterEach, afterAll, vi } from 'vitest'
+// Tests for mcp/src/state.js against a real PostgreSQL: where the data comes from, which profile,
+// that nothing can be written, that each call sees the last sync, and what a misconfiguration
+// looks like. state.js reads its env at module load and caches module-globally, so each case
+// stubs the env and imports a fresh copy, over a database of its own made with the api's own
+// migrations. Without TEST_DATABASE_URL these are skipped (CI sets it).
+import { describe, test, expect, afterEach, afterAll, beforeAll, vi } from 'vitest'
+import crypto from 'node:crypto'
 import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
+import pg from 'pg'
 
-const DB = JSON.stringify({
-  users: [{ id: 'alex', name: 'Alex', created: '2026-01-01' }],
-  creds: [], subs: [], invites: []
-})
-const DB_MANY = JSON.stringify({
-  users: [
-    { id: 'alex', name: 'Alex', created: '2026-01-01' },
-    { id: 'secret-partner-uid', name: 'Someone Else', created: '2026-02-02' },
-    { id: 'third-account', name: 'Third', created: '2026-03-03' }
-  ],
-  creds: [], subs: [], invites: []
-})
+// The schema the api creates, applied straight from its migration files: this package does not
+// install the api's dependencies, so it does not run the api's migrator either.
+const MIGRATIONS = new URL('../../api/db/migrations/', import.meta.url)
+const ADMIN_URL = process.env.TEST_DATABASE_URL
+if (!ADMIN_URL && /^(1|true)$/i.test(process.env.CI || '')) throw new Error('TEST_DATABASE_URL is not set, and CI=true')
+const run = ADMIN_URL ? describe : describe.skip
 
-const dirs = []
-function mk(files) {
-  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-state-'))
-  dirs.push(d)
-  for (const [f, body] of Object.entries(files)) {
-    if (body === null) fs.mkdirSync(path.join(d, f))            // a directory where a file belongs
-    else fs.writeFileSync(path.join(d, f), body)
-  }
-  return d
+let dbUrl, dbName, pool
+const loaded = []
+
+async function admin(sql) {
+  const c = new pg.Client({ connectionString: ADMIN_URL })
+  await c.connect()
+  try { return await c.query(sql) } finally { await c.end() }
 }
 
-// A fresh state.js bound to `dir`.
-async function load(dir, uid = 'alex') {
+// A fresh state.js bound to this test's database.
+async function load(env = {}) {
   vi.resetModules()
-  vi.stubEnv('OPENGYM_DATA', dir)
-  vi.stubEnv('OPENGYM_UID', uid)
-  return import('../src/state.js')
+  vi.stubEnv('OPENGYM_DATABASE_URL', dbUrl)
+  vi.stubEnv('OPENGYM_UID', 'alex')
+  vi.stubEnv('OPENGYM_DATA', '')
+  for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v)
+  const m = await import('../src/state.js')
+  loaded.push(m)
+  return m
 }
+const users = async ids => {
+  await pool.query('TRUNCATE users CASCADE')
+  for (const [id, name] of ids) await pool.query('INSERT INTO users (doc) VALUES ($1)', [JSON.stringify({ id, name, created: '2026-01-01' })])
+}
+const sync = (uid, rev, doc) => pool.query(
+  `INSERT INTO athlete_state (user_id, rev, wid, doc) VALUES ($1, $2, $3, $4)
+   ON CONFLICT (user_id) DO UPDATE SET rev = EXCLUDED.rev, wid = EXCLUDED.wid, doc = EXCLUDED.doc`,
+  [uid, rev, 'w' + rev, JSON.stringify({ _rev: rev, _wid: 'w' + rev, ...doc })])
+const failure = async p => { try { await p } catch (e) { return e } throw new Error('expected a failure') }
 
-afterEach(() => { vi.unstubAllEnvs() })
-afterAll(() => { dirs.forEach(d => fs.rmSync(d, { recursive: true, force: true })) })
-
-describe('a read failure is not "you never signed in"', () => {
-  test('no state file at all is still null — that account really has never synced', async () => {
-    const { getState } = await load(mk({ 'db.json': DB }))
-    expect(getState()).toBeNull()
+run('state.js over the database', () => {
+  beforeAll(async () => {
+    dbName = 'og_t_' + crypto.randomBytes(6).toString('hex')
+    await admin(`CREATE DATABASE ${dbName}`)
+    const u = new URL(ADMIN_URL); u.pathname = '/' + dbName; dbUrl = u.toString()
+    pool = new pg.Pool({ connectionString: dbUrl })
+    for (const f of fs.readdirSync(MIGRATIONS).filter(f => /^\d{3}-.*\.sql$/.test(f)).sort()) {
+      await pool.query(fs.readFileSync(new URL(f, MIGRATIONS), 'utf8'))
+    }
+  })
+  afterEach(async () => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+    while (loaded.length) await loaded.pop().close()
+  })
+  afterAll(async () => {
+    await pool?.end()
+    if (dbName) await admin(`DROP DATABASE IF EXISTS ${dbName} WITH (FORCE)`)
   })
 
-  test('a corrupt state file throws EIO naming the parse failure', async () => {
-    const { getState } = await load(mk({ 'db.json': DB, 'state-alex.json': '{ not json' }))
-    let err = null
-    try { getState() } catch (e) { err = e }
-    expect(err).toBeTruthy()
-    expect(err.code).toBe('EIO')
-    expect(err.message).toMatch(/state-alex\.json is not valid JSON/)
-    expect(err.message).not.toMatch(/sign in/i)
+  test('a profile that never synced reads as null; a sync shows on the next refresh, defaults merged in', async () => {
+    await users([['alex', 'Alex']])
+    const s = await load()
+    await s.refresh()
+    expect(s.getState()).toBeNull()
+    expect(s.getUser()).toEqual({ id: 'alex', name: 'Alex', created: '2026-01-01' })
+
+    await sync('alex', 1, { workouts: [{ id: 'w1', d: '2026-09-01' }] })
+    await s.refresh()
+    expect(s.getState().workouts.map(w => w.id)).toEqual(['w1'])
+    expect(s.getState().unit).toBe('kg')                 // a default the stored document lacks
+
+    await sync('alex', 2, { workouts: [{ id: 'w1', d: '2026-09-01' }, { id: 'w2', d: '2026-09-03' }] })
+    await s.refresh()
+    expect(s.getState().workouts.map(w => w.id)).toEqual(['w1', 'w2'])
   })
 
-  test('a state file that cannot be read throws EIO naming the failure, not null', async () => {
-    const { getState } = await load(mk({ 'db.json': DB, 'state-alex.json': null }))
-    let err = null
-    try { getState() } catch (e) { err = e }
-    expect(err).toBeTruthy()
-    expect(err.code).toBe('EIO')
-    expect(err.message).toMatch(/cannot read state-alex\.json: EISDIR/)
+  test('the document is read again only when its revision moved', async () => {
+    await users([['alex', 'Alex']])
+    await sync('alex', 5, { workouts: [] })
+    const s = await load()
+    await s.refresh()
+    const first = s.getState()
+    await s.refresh()
+    expect(s.getState()).toBe(first)
   })
 
-  // Root reads a mode-000 file anyway (the GitLab CI container runs as root), so the failure this
-  // needs cannot be made there.
-  const asRoot = typeof process.getuid === 'function' && process.getuid() === 0
-  test.skipIf(asRoot)('a permission failure names the file, not the server\'s path', async () => {
-    const dir = mk({ 'db.json': DB, 'state-alex.json': '{}' })
-    fs.chmodSync(path.join(dir, 'state-alex.json'), 0o000)
-    const { getState } = await load(dir)
-    let err = null
-    try { getState() } catch (e) { err = e }
-    fs.chmodSync(path.join(dir, 'state-alex.json'), 0o600)
-    expect(err).toBeTruthy()
-    expect(err.code).toBe('EIO')
-    expect(err.message).toMatch(/cannot read state-alex\.json: EACCES/)
-    expect(err.message).not.toContain(dir)
+  test('nothing can be written, whatever the role may do', async () => {
+    await users([['alex', 'Alex']])
+    const s = await load()
+    await s.refresh()
+    const e = await failure(s._readOnlyForTests(`UPDATE users SET doc = '{"id":"alex","name":"Changed"}'`))
+    expect(e.message).toMatch(/read-only transaction/)
+    const { rows } = await pool.query('SELECT doc FROM users')
+    expect(rows[0].doc.name).toBe('Alex')
   })
 
-  test('a good state file still loads, with the app defaults merged in', async () => {
-    const { getState } = await load(mk({ 'db.json': DB, 'state-alex.json': JSON.stringify({ unit: 'lb', routines: [{ id: 'r1', name: 'R', ex: [] }] }) }))
-    const S = getState()
-    expect(S.unit).toBe('lb')
-    expect(S.routines.length).toBe(1)
-    expect(S.dayPlan).toEqual({})     // a default the snapshot did not carry
+  test('with one profile on the instance and no OPENGYM_UID, that profile is the one', async () => {
+    await users([['alex', 'Alex']])
+    const s = await load({ OPENGYM_UID: '' })
+    await s.init()
+    expect(s.getUser().id).toBe('alex')
   })
-})
 
-describe('the "which profile?" error is a config message, not a roster', () => {
-  const uids = ['alex', 'secret-partner-uid', 'third-account']
+  test('several profiles and no OPENGYM_UID: a config error with no id in it; the ids go to stderr', async () => {
+    await users([['alex', 'Alex'], ['secret-partner-uid', 'Someone Else'], ['third-account', 'Third']])
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const s = await load({ OPENGYM_UID: '' })
+    const e = await failure(s.init())
+    expect(e.code).toBe('EINVAL')
+    expect(e.message).toMatch(/3 profiles/)
+    expect(e.message).not.toMatch(/secret-partner-uid|third-account|alex/)
+    expect(err.mock.calls.flat().join(' ')).toMatch(/secret-partner-uid/)
+  })
 
-  // Several state files, and several users with no state file, resolve the uid the same way.
-  for (const [label, files] of [
-    ['several state files', Object.fromEntries([['db.json', DB_MANY], ...uids.map(u => [`state-${u}.json`, '{}'])])],
-    ['several users, none synced yet', { 'db.json': DB_MANY }]
-  ]) {
-    test(`${label}: names no uid and no absolute path`, async () => {
-      const logs = []
-      const spy = vi.spyOn(console, 'error').mockImplementation((...a) => logs.push(a.join(' ')))
-      const dir = mk(files)
-      const { getState } = await load(dir, '')       // no OPENGYM_UID pinned
-      let err = null
-      try { getState() } catch (e) { err = e }
-      spy.mockRestore()
-      expect(err).toBeTruthy()
-      expect(err.code).toBe('EINVAL')
-      expect(err.message).toMatch(/holds 3 profiles/)
-      expect(err.message).toMatch(/set OPENGYM_UID/)
-      for (const u of uids) expect(err.message).not.toContain(u)
-      expect(err.message).not.toContain(dir)
-      expect(err.message).not.toContain('/')
-      // the operator still gets the detail, on the server's own log
-      expect(logs.join('\n')).toContain(dir)
-      for (const u of uids) expect(logs.join('\n')).toContain(u)
-    })
-  }
+  test('an OPENGYM_UID that names nobody, or is not an id at all, is a config error', async () => {
+    await users([['alex', 'Alex']])
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect((await failure((await load({ OPENGYM_UID: 'nobody' })).init())).code).toBe('EINVAL')
+    expect((await failure((await load({ OPENGYM_UID: '../x' })).init())).code).toBe('EINVAL')
+  })
+
+  test('no OPENGYM_DATABASE_URL: the error says which variable, and that OPENGYM_DATA is gone', async () => {
+    const plain = await failure((await load({ OPENGYM_DATABASE_URL: '' })).init())
+    expect(plain.code).toBe('EINVAL')
+    expect(plain.message).toMatch(/OPENGYM_DATABASE_URL is not set/)
+    const old = await failure((await load({ OPENGYM_DATABASE_URL: '', OPENGYM_DATA: '/data' })).init())
+    expect(old.message).toMatch(/OPENGYM_DATA is no longer read/)
+    expect(old.message).toMatch(/mcp\/README\.md/)
+  })
+
+  test('a database that does not answer names where it looked, never the password', async () => {
+    const e = await failure((await load({ OPENGYM_DATABASE_URL: 'postgres://u:hunter2@127.0.0.1:1/x' })).init())
+    expect(e.code).toBe('EIO')
+    expect(e.message).toMatch(/127\.0\.0\.1:1\/x/)
+    expect(e.message).not.toMatch(/hunter2/)
+  })
 })

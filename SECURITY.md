@@ -43,7 +43,7 @@ in the thread; there's no objection, and no request to sit on it indefinitely.
 
 ## In scope
 
-- **`api/server.js`** — forging or replaying a session cookie, bypassing passkey verification,
+- **`api/` (`session.js`, `modules/`)** — forging or replaying a session cookie, bypassing passkey verification,
   reading or writing another user's data through `/api/data`, reaching `/api/admin/*` without
   being an admin, or creating a profile without a valid code while `INVITE_ONLY=1`. With
   `PASSWORD_LOGIN=1`: getting a password checked past the sign-in throttle, telling which names
@@ -62,10 +62,12 @@ in the thread; there's no objection, and no request to sit on it indefinitely.
 
 ## Out of scope
 
-- Anything that already assumes access to the host, to `./data`, or to the Docker socket. The
+- Anything that already assumes access to the host, to `./data`, to the database, or to the
+  Docker socket. The
   operator is trusted by design — see the security model below.
-- Admins reading their users' workout history. That is the documented purpose of the admin
-  dashboard, not a leak.
+- Whoever runs the database reading their users' workout history. That is what running the server
+  means (see the security model below), not a leak; the admin console itself shows no training
+  data.
 - **Missing rate limiting** on anything but password sign-in and device codes, or "I sent 100k
   requests and it got slow". With `PASSWORD_LOGIN=1` the API throttles its password routes —
   sign-in, password signup, reset codes, changing a password — and it always throttles the
@@ -97,7 +99,7 @@ Read this before hosting openGym for anyone other than yourself.
 - **Passkeys by default.** No email addresses, no email reset flow. Registration and login are
   verified server-side by `@simplewebauthn/server` against `expectedOrigin: ORIGIN` and
   `expectedRPID: RP_ID`, and the authenticator's signature counter is stored and updated on every
-  login (the `POST /api/register/verify` and `POST /api/login/verify` handlers in `api/server.js`).
+  login (the `POST /api/register/verify` and `POST /api/login/verify` handlers in `api/modules/auth.js`).
 - **Passwords only if the instance asks for them.** With `PASSWORD_LOGIN=1` a profile may also
   set a password (nobody has one until they do). It is hashed with scrypt (N=2^15, r=8, p=1,
   16-byte random salt, parameters stored with the hash) and compared in constant time; a name
@@ -109,7 +111,7 @@ Read this before hosting openGym for anyone other than yourself.
   profile's only way in. Password routes keep the origin check below (no login CSRF).
   An admin can issue a one-time reset code — 60 random bits, stored as a SHA-256, 24 hours, single
   use — which also removes the old password and ends every session; admin accounts cannot be
-  reset that way (`api/password.js`, the password block in `api/server.js`).
+  reset that way (`api/password.js`, `api/modules/passwords.js`).
 - **More than one passkey, and one-time device codes.** A profile can hold up to 20 passkeys.
   Adding one from Settings, removing one, or making the code that lets another device add its
   own, needs proof that the owner is there right now — a fresh assertion by one of that
@@ -124,7 +126,7 @@ Read this before hosting openGym for anyone other than yourself.
   `ORIGIN`/`RP_ID` like any other), and that passkey signs the device in. The redemption routes
   keep the origin check. A profile's last way in — its only passkey, unless a password can sign
   in — cannot be removed. Every addition, removal, code and redemption is audited
-  (`api/passkeys-store.js`, `api/device-link.js`, the passkeys block in `api/server.js`).
+  (`api/passkeys-store.js`, `api/device-link.js`, `api/modules/passkeys.js`).
 - **Password sign-in is throttled.** Every password route spends a budget of 60 requests a minute
   per address; wrong passwords, reset codes and (on password signup) invite codes pause the
   address from the 21st on (30 s, doubling to 15 min); wrong passwords pause the *account* from the 6th on (1 min,
@@ -154,9 +156,10 @@ Read this before hosting openGym for anyone other than yourself.
   owner (`GET /api/account/password`) and to admins (`GET /api/admin/users`, `/api/admin/user`);
   it is not in `/api/me`, Coach payloads, the MCP bridge or plan sharing.
 - **Sessions are a signed cookie.** It carries `<uid>:<expiry>:<version>` plus an
-  HMAC-SHA256 tag over it, compared in constant time (`sign` and `verifySig` in `api/server.js`).
+  HMAC-SHA256 tag over it, compared in constant time (`sign` and `verifySig` in `api/session.js`).
   The key is 32 random bytes generated on first run and written to `./data/secret` with mode
-  `0600` (`SECRET`). The cookie is `HttpOnly` and `SameSite=Lax`, and gets `Secure` **only
+  `0600` (`SECRET`). It never goes into the database, so a database dump on its own cannot be
+  used to forge a session. The cookie is `HttpOnly` and `SameSite=Lax`, and gets `Secure` **only
   when `ORIGIN` starts with `https:`** (`SECURE`, `sessionCookie`). On an https
   instance it is named `__Host-gymsid`: the prefix makes the *browser* enforce that the cookie is
   host-only, which is what stops a sibling subdomain from planting a second session cookie on the
@@ -169,9 +172,9 @@ Read this before hosting openGym for anyone other than yourself.
   one on the user record (`sessionVersion`, `sessionOf`), so every cookie ever
   issued for the account — on every device, including a copy someone walked off with — stops
   verifying at once. Passkeys are untouched; signing back in works immediately.
-- **Data is isolated per user by the session's uid.** `GET`/`PUT /api/data` only ever touch
-  `state-<uid>.json` for the caller (both resolve it with `readSession`); no route lets a normal
-  user name another user.
+- **Data is isolated per user by the session's uid.** `GET`/`PUT /api/data` only ever touch the
+  caller's own document (both resolve it with `readSession`); no route lets a normal user name
+  another user.
 - **Disabling an account takes effect immediately.** Every authenticated request and every login
   is rejected for a disabled user (`sessionOf`, the `POST /api/login/verify` handler).
 - **Push endpoints cannot be aimed at your network.** A subscription's `endpoint` is a URL the
@@ -181,8 +184,8 @@ Read this before hosting openGym for anyone other than yourself.
   (including cloud metadata) or CGNAT address — enforced in the agent's DNS lookup for hostnames,
   so there is no rebinding window, and for literal IP addresses — which never go through that
   lookup — by the same address check at subscribe time and again before every send, applied to
-  every textual form of the address (`isPrivateAddr`, `guardedLookup` and `pushEndpointError` in
-  `api/server.js`). Sends have a 10 s timeout
+  every textual form of the address (`isPrivateAddr` in `api/ip.js`, `guardedLookup` and
+  `pushEndpointError` in `api/modules/push.js`). Sends have a 10 s timeout
   (a stalling endpoint used to hang the request handler indefinitely), run at most 6 at a time
   per notification,
   and each account is capped at 20 subscriptions, so one small request cannot become an unbounded
@@ -205,24 +208,29 @@ Read this before hosting openGym for anyone other than yourself.
   is only ever opened by its owner's own tap, in a new browsing context with
   `noopener,noreferrer`, and the Coach cannot write one.
 - **There is an activity log.** Sign-ins, sign-outs, failed and refused attempts, and every admin
-  action are appended to `./data/audit.log`, one JSON object per line, and shown in the admin
-  dashboard. It is on by default (`AUDIT_LOG=0` disables it) and capped at `AUDIT_MAX` events /
+  action are recorded in the database (`audit_events`, one row per event, never rewritten), and
+  shown in the admin console. It is on by default (`AUDIT_LOG=0` disables it) and capped at `AUDIT_MAX` events /
   `AUDIT_DAYS` days. Clearing it from the dashboard is itself recorded and the event ids keep
   counting, so an erased stretch always leaves a visible gap.
 
 ### What it does not do
 
-- **Nothing in `./data` is encrypted against someone who can read it.** It holds `db.json` (users,
-  passkey public keys, push subscriptions, invite codes), one `state-<uid>.json` per user with
-  their complete workout history and body-weight log, `audit.log`, `secret`, and `vapid.json`, and
-  once the Coach is set up `coach.json`. The Coach's provider credential is the one thing stored
-  encrypted there, with a key derived from `secret` in the same folder, so it is no safer from
-  whoever holds the folder. Anyone who can read that folder — you,
-  whoever holds the backups, whoever gets into the host — can read every user's data, and with
-  `secret` can mint a valid session cookie for any account. **If you host openGym for other
-  people, they are trusting you exactly as much as they'd trust any server operator.** With the
-  activity log on, `./data/audit.log` adds everyone's sign-in times to that — worth remembering
-  before an archive of `./data` goes somewhere you don't run.
+- **Nothing in the database is encrypted against someone who can read it.** It holds the users,
+  passkey public keys, push subscriptions, invite codes, every user's complete workout history and
+  body-weight log, the activity log, the VAPID keys and, once the Coach is set up, its
+  configuration. The Coach's provider credentials are the one thing stored encrypted there, with a
+  key derived from `./data/secret` — which is kept out of the database on purpose, so a dump alone
+  can neither decrypt them nor be used to forge a session. Anyone who can read the database — you,
+  whoever holds the dumps, whoever gets into the host — can read every user's data, and with
+  `./data/secret` as well can mint a valid session cookie for any account. **If you host openGym
+  for other people, they are trusting you exactly as much as they'd trust any server operator.**
+  With the activity log on, it adds everyone's sign-in times to that — worth remembering before a
+  dump goes somewhere you don't run.
+- **The Coach's job process gets no database credential.** A provider runtime that the Coach
+  spawns runs as an unprivileged user with an environment built from nothing
+  (`api/coach/config.js` `jobEnv`): `DATABASE_URL`, the `PG*` variables and `POSTGRES_PASSWORD`
+  are never in it, and the API removes them from its own environment once its connection pool
+  has read them (`api/db/pool.js`).
 - **Photos and videos are not encrypted either, and a removed one lingers.** Whoever can read
   `./data/uploads/` can see every profile's files. A file its owner stopped using is kept for
   `MEDIA_GC_GRACE_DAYS` (14 by default) so their other devices can catch up, unless they use
@@ -231,10 +239,11 @@ Read this before hosting openGym for anyone other than yourself.
   telemetry tracks of MP4/MOV videos are blanked, but WebM videos are uploaded as recorded, and a
   client other than the app can upload a file with its metadata intact — readable, still, only by
   that same profile.
-- **Admins can read everything.** A user listed in `ADMIN_UIDS` (or flagged `admin: true` in
-  `db.json`) gets every user's full history and body weight, can disable or delete accounts, and
-  can create or revoke invite codes (the `/api/admin/*` routes in `api/server.js`). Off by
-  default — a fresh instance has no admin.
+- **Admins manage accounts, not training data.** A user listed in `ADMIN_UIDS` (or flagged
+  `admin: true` on their account) sees every account's metadata and counts — not its workouts,
+  weights or measurements — can disable or delete accounts, and can create or revoke invite codes
+  (the `/api/admin/*` routes in `api/modules/admin.js`). The data itself is still readable by
+  whoever runs the database (above). Off by default — a fresh instance has no admin.
 - **Sessions can't be revoked one device at a time.** Revocation is per *account*, not per
   session: `POST /api/logout/all` kills all of them at once and there is no device list to pick
   from. `POST /api/logout` on its own only clears the cookie in that one browser — a copy taken
@@ -263,7 +272,7 @@ Read this before hosting openGym for anyone other than yourself.
   signed-in device can give a new one its own with a device code; there is no email path. Lose
   every passkey (and every signed-in device) and that profile is unreachable — unless the
   instance runs `PASSWORD_LOGIN=1`, where an admin can issue a reset code that sets a password on
-  it. Without that, only direct surgery on `./data` gets it back.
+  it. Without that, only direct surgery on the database gets it back.
 - **A device code is a capability, and removing a passkey does not end sessions.** Anyone who
   reads a code off the screen within its ten minutes can add a passkey to that profile; the owner
   sees it in Settings → Passkeys and can remove it. The instance's activity log records it as
@@ -272,7 +281,7 @@ Read this before hosting openGym for anyone other than yourself.
   a passkey stops it signing in and drops an unused device code, but leaves any session it
   opened running; "sign out everywhere" ends those.
 - **A password is weaker than a passkey, and the throttle is per process.** It can be phished,
-  reused elsewhere or guessed; a stolen `db.json` allows offline guessing against the scrypt
+  reused elsewhere or guessed; a stolen database dump allows offline guessing against the scrypt
   hashes. The throttle's counters live in memory: a restart clears them, and several API replicas
   would each keep their own. Behind a second proxy that hides the visitor's address every
   visitor shares one per-address count, so one client can pause *password* sign-in for everybody
@@ -324,8 +333,8 @@ Read this before hosting openGym for anyone other than yourself.
   branches of the register/login handshakes, a pairing code that does not redeem, and, with
   passwords on, the failed password and reset-code attempts (within their throttle) — are
   reachable **without a session**, so anyone
-  can fill the log with noise. It is an append of ~110 bytes per
-  event to a capped file, never a rewrite of `db.json`, so the cost is a log full of noise rather
+  can fill the log with noise. It is one small row per event in a
+  capped table, never a rewrite of anything else, so the cost is a log full of noise rather
   than a full disk or a slow server.
 - **A few endpoints answer without a session:** `/api/health` (which includes the total user
   count), `/api/config` (whether invite-only and password sign-in are on), `/api/push/public-key`,

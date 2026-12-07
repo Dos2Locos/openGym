@@ -1,7 +1,7 @@
 /* A client's mistake is a 400 (or a 413), never a 500 with a stack trace in the log: unparseable
    or non-object JSON bodies, a state document that is an array, null entries inside it, and a
    rest-timer request without a usable `seconds` (QA C17, C19, C20). Real server.js in a child. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb, storedState } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import http from 'node:http';
@@ -32,7 +32,7 @@ async function startServer(t) {
   }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
   });
   const h = { api: '', log: '', dataDir };
   child.stdout.on('data', d => h.log += d);
@@ -107,7 +107,7 @@ test('a body over the 5 MiB cap is a 413 that every client gets to read, and not
   let r = await status(h, 'PUT', '/api/data', authed, big);
   assert.equal(r.status, 413);
   assert.equal(r.body.error, 'body too large');
-  assert.equal(fs.existsSync(path.join(h.dataDir, `state-${UID}.json`)), false, 'nothing was written');
+  assert.equal(((await storedState(h.dataDir, UID)) !== null), false, 'nothing was written');
   const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
   t.after(() => agent.destroy());
   for (let i = 0; i < 3; i++) {
@@ -129,7 +129,7 @@ test('a body over the 5 MiB cap is a 413 that every client gets to read, and not
 test('PUT /api/data: an array is not a document, and null entries never reach the disk', async t => {
   const h = await startServer(t);
   const put = body => status(h, 'PUT', '/api/data', authed, JSON.stringify(body));
-  const onDisk = () => JSON.parse(fs.readFileSync(path.join(h.dataDir, `state-${UID}.json`), 'utf8'));
+  const onDisk = async () => (await storedState(h.dataDir, UID));
 
   let r = await put({ state: { _ts: 100, workouts: [{ id: 'w1', d: '2026-09-01' }], routines: [], unit: 'kg' }, baseRev: 0 });
   assert.equal(r.status, 200);
@@ -141,10 +141,10 @@ test('PUT /api/data: an array is not a document, and null entries never reach th
   r = await put({ state: [], baseRev: 1 });
   assert.equal(r.status, 400);
   assert.equal(r.body.error, 'invalid state');
-  assert.equal(onDisk()._rev, 1);
-  assert.deepEqual(onDisk().workouts.map(w => w.id), ['w1']);
+  assert.equal((await onDisk())._rev, 1);
+  assert.deepEqual((await onDisk()).workouts.map(w => w.id), ['w1']);
   r = await status(h, 'GET', '/api/data/rev', authed);
-  assert.deepEqual(r.body, { rev: 1, wid: onDisk()._wid });
+  assert.deepEqual(r.body, { rev: 1, wid: (await onDisk())._wid });
 
   // Null and other non-object entries are dropped: every server-side reader of the document
   // (reminder tick, admin drill-down) dereferences the entries, and a 400 would strand a client
@@ -152,28 +152,28 @@ test('PUT /api/data: an array is not a document, and null entries never reach th
   r = await put({ state: { workouts: [null, { id: 'w2', d: '2026-09-02' }, 7, 'x', [], { id: 'w3', d: '2026-09-03' }], routines: [null, { id: 'r1', name: 'A', ex: [] }], unit: 'kg' }, baseRev: 1 });
   assert.equal(r.status, 200);
   assert.equal(r.body.rev, 2);
-  assert.deepEqual(onDisk().workouts.map(w => w.id), ['w2', 'w3']);
-  assert.deepEqual(onDisk().routines.map(x => x.id), ['r1']);
+  assert.deepEqual((await onDisk()).workouts.map(w => w.id), ['w2', 'w3']);
+  assert.deepEqual((await onDisk()).routines.map(x => x.id), ['r1']);
   // Absent lists stay absent from a client that stamps its own changes: every client fills its
   // own defaults. From one that does not, a list it left out is one it never knew, and the stored
   // one stays (sync-stamps.js keepUnknown).
   r = await put({ state: { unit: 'kg' }, baseRev: 2 });
   assert.equal(r.status, 200);
-  assert.deepEqual(onDisk().workouts.map(w => w.id), ['w2', 'w3']);
+  assert.deepEqual((await onDisk()).workouts.map(w => w.id), ['w2', 'w3']);
   // What it was told is not what is stored, so the revision moves on past the one it was told.
   assert.equal(r.body.rev, 3);
-  assert.equal(onDisk()._rev, 4);
+  assert.equal((await onDisk())._rev, 4);
   r = await put({ state: { unit: 'kg' }, baseRev: 3, stamped: true });
   assert.equal(r.status, 409);
   r = await put({ state: { unit: 'kg' }, baseRev: 4, stamped: true });
   assert.equal(r.status, 200);
-  assert.equal('workouts' in onDisk(), false);
+  assert.equal('workouts' in (await onDisk()), false);
   assert.equal(h.stackFrames(), 0, `stack traces in the log:\n${h.log}`);
 });
 
 test('PUT /api/data: a document nested too deep to store is a 400, not a 500, and nothing is written', async t => {
   const h = await startServer(t);
-  const onDisk = () => JSON.parse(fs.readFileSync(path.join(h.dataDir, `state-${UID}.json`), 'utf8'));
+  const onDisk = async () => (await storedState(h.dataDir, UID));
   let r = await status(h, 'PUT', '/api/data', authed, JSON.stringify({ state: { workouts: [], routines: [], unit: 'kg' }, baseRev: 0 }));
   assert.equal(r.status, 200);
   // JSON.parse takes this (it is not recursive in V8); JSON.stringify on the way to the disk is.
@@ -182,9 +182,9 @@ test('PUT /api/data: a document nested too deep to store is a 400, not a 500, an
   r = await status(h, 'PUT', '/api/data', authed, deep);
   assert.equal(r.status, 400);
   assert.equal(r.body.error, 'invalid state');
-  assert.equal(onDisk()._rev, 1);
+  assert.equal((await onDisk())._rev, 1);
   r = await status(h, 'GET', '/api/data/rev', authed);
-  assert.deepEqual(r.body, { rev: 1, wid: onDisk()._wid });
+  assert.deepEqual(r.body, { rev: 1, wid: (await onDisk())._wid });
   assert.equal(h.stackFrames(), 0, `stack traces in the log:\n${h.log}`);
 });
 

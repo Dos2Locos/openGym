@@ -2337,6 +2337,8 @@ export default {
   'Clear search and filters': 'Cancella ricerca e filtri',
   'Clear the activity log?': 'Svuotare il registro attività?',
   'Cleared the activity log': 'Ha svuotato il registro attività',
+  'Moved the data from files into the database': 'Ha spostato i dati dai file al database',
+  'Started without checking the old data files (LEGACY_IMPORT=ignore)': 'Avviato senza controllare i vecchi file di dati (LEGACY_IMPORT=ignore)',
   'Cleared unused photos and videos': 'Ha eliminato foto e video inutilizzati',
   'Coach test passed ✅': 'Test del Coach superato ✅',
   'Code revoked': 'Codice revocato',

@@ -2416,6 +2416,8 @@ export default {
   'Clear search and filters': 'সার্চ ও ফিল্টার পরিষ্কার করুন',
   'Clear the activity log?': 'কার্যকলাপ লগ পরিষ্কার করবেন?',
   'Cleared the activity log': 'কার্যকলাপ লগ পরিষ্কার করেছেন',
+  'Moved the data from files into the database': 'ফাইল থেকে ডেটা ডেটাবেসে সরানো হয়েছে',
+  'Started without checking the old data files (LEGACY_IMPORT=ignore)': 'পুরোনো ডেটা ফাইল যাচাই না করেই চালু হয়েছে (LEGACY_IMPORT=ignore)',
   'Cleared unused photos and videos': 'অব্যবহৃত ছবি ও ভিডিও পরিষ্কার করেছেন',
   'Coach test passed ✅': 'কোচ পরীক্ষা সফল ✅',
   'Code revoked': 'কোড বাতিল করা হয়েছে',

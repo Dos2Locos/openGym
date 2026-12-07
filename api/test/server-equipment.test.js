@@ -1,6 +1,6 @@
 /* The equipment routes against a real server.js in a child (same harness as
    server-admin-delete.test.js): who may read, propose and manage, and what each answer is. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb, storedAudit, readDb } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -30,7 +30,7 @@ async function startServer(t) {
   }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' },
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' },
   });
   const h = { log: '', dataDir };
   child.stdout.on('data', d => h.log += d);
@@ -43,7 +43,7 @@ async function startServer(t) {
     const r = await fetch(base + route, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: r.status, body: await r.json() };
   };
-  h.audit = () => fs.readFileSync(path.join(dataDir, 'audit.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  h.audit = () => storedAudit(dataDir);
   return h;
 }
 
@@ -76,6 +76,10 @@ test('a user proposes: 201, then 409 for an existing name, 429 past ten pending'
   assert.equal(mine.body.proposals.length, 10);
   assert.equal(mine.body.proposals.at(-1).name, 'Barra de dips');
   assert.equal(mine.body.proposals.at(-1).note, 'la tengo en el parque');
+  // Stored in the database, nowhere in the data directory.
+  const stored = (await readDb(await serverDb(h.dataDir))).equipment;
+  assert.equal(stored.proposals.length, 10);
+  assert.equal(fs.existsSync(path.join(h.dataDir, 'equipment.json')), false);
 });
 
 test('the admin routes refuse a user who is not an admin', async t => {
@@ -120,7 +124,7 @@ test('the admin manages types, needs and proposals, and each step is logged', as
   assert.deepEqual(list.needs, {});
   assert.deepEqual(list.types.map(x => x.name), ['Barra de dips']);
 
-  const evs = h.audit().map(r => r.ev).filter(e => e.startsWith('admin.equipment.'));
+  const evs = (await h.audit()).map(r => r.ev).filter(e => e.startsWith('admin.equipment.'));
   assert.deepEqual(evs, ['admin.equipment.create', 'admin.equipment.needs', 'admin.equipment.approve',
     'admin.equipment.merge', 'admin.equipment.reject', 'admin.equipment.delete']);
 });

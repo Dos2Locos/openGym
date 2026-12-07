@@ -2337,6 +2337,8 @@ export default {
   'Clear search and filters': '清除搜索和筛选',
   'Clear the activity log?': '清空活动日志？',
   'Cleared the activity log': '清空了活动日志',
+  'Moved the data from files into the database': '已将数据从文件迁移到数据库',
+  'Started without checking the old data files (LEGACY_IMPORT=ignore)': '未检查旧的数据文件就启动了（LEGACY_IMPORT=ignore）',
   'Cleared unused photos and videos': '清理了未使用的照片和视频',
   'Coach test passed ✅': '教练测试通过 ✅',
   'Code revoked': '代码已撤销',

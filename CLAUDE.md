@@ -4,8 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-openGym is a self-hosted gym & body-weight tracker PWA. Two containers (`api` + `web`) plus a
-`./data` folder the user owns — no third-party account, no telemetry. Passkey (WebAuthn) login,
+openGym is a self-hosted gym & body-weight tracker PWA. Two containers (`api` + `web`), a
+PostgreSQL 17 (`db`) and a small `./data` folder (session secret, uploads) the user owns — no
+third-party account, no telemetry. Passkey (WebAuthn) login,
 installable as a home-screen app, optional Capacitor shells for standalone Android/iOS builds.
 License: AGPL-3.0-or-later.
 
@@ -14,7 +15,8 @@ License: AGPL-3.0-or-later.
 ```
 frontend/  React 19 + Vite app (src/views, src/components, src/store, src/lib). Builds to static files.
            android/ + ios/ are the Capacitor shells for the standalone mobile app (docs/MOBILE.md).
-api/       backend — server.js (Node, no framework), deps: @simplewebauthn/server, web-push.
+api/       backend (Node, no framework): server.js assembles modules/ (one per area); db/ is the
+           PostgreSQL layer; deps: @simplewebauthn/server, web-push, undici, pg.
            coach/ is the optional AI coach; openapi.yaml documents every route.
 web/       multi-stage Dockerfile (builds frontend → nginx) + nginx.conf.template (serves app, proxies /api).
 mcp/       optional MCP server — read-only stdio bridge exposing a user's workouts/1RM/muscle
@@ -43,9 +45,11 @@ cd frontend && npm run test:watch
 npx vitest run src/lib/progression.test.js   # single file
 npx vitest run -t "some test name"           # single test by name
 
-# API and MCP server tests
-cd api && npm test
-cd mcp && npm test
+# API and MCP server tests. The ones that store data need a PostgreSQL to create databases in
+# (api/test/README.md); without TEST_DATABASE_URL they are skipped, with CI=true they fail.
+docker run -d --name opengym-pg-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:55432:5432 postgres:17-alpine
+cd api && TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:55432/postgres npm test
+cd mcp && TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:55432/postgres npm test
 
 # Production build
 cd frontend && npm run build
@@ -93,25 +97,36 @@ directly; the mirror is fast-forward only.
   `frontend/ios` (see `docs/MOBILE.md`); `mobile.js` in `lib/` gates native-only behavior (file
   persistence, local notifications, wake lock) behind a `MOBILE` flag.
 
-### API (`api/server.js`)
+### API (`api/`)
 
-Single file, no framework, plain `node:http`. Requests are dispatched through a `routes` object
-keyed by `'METHOD /path'` (e.g. `routes['GET /api/health']`) matched against `req.method + ' ' +
-url.pathname` — add a new endpoint by adding a key here. State is two flat JSON files under
-`DATA_DIR` (`db.json`: users/credentials/subscriptions/invites; `state-<uid>.json`: per-user
-workout data), written with a write-temp-then-rename atomic pattern (`atomicWrite`). Auth is
-WebAuthn passkeys (`@simplewebauthn/server`) plus a signed session cookie (HMAC'd with a
-`DATA_DIR/secret` generated on first boot) — no JWT/session-store dependency. Optional pieces
-gated by env vars: `ADMIN_UIDS` (admin dashboard), `INVITE_ONLY` (signup needs a code),
-`ALLOW_GUEST` (client-only guest mode never hits the server at all), plus a rotating
-`data/audit.log` (JSONL) for sign-in/admin events. Web Push (`web-push`, VAPID keys
-auto-generated into `data/vapid.json`) drives rest-timer-over and day-reminder notifications.
+No framework, plain `node:http`. `server.js` only assembles the server: each area is a module
+under `modules/` (`auth`, `passwords`, `passkeys`, `sync`, `push`, `presence`, `audit`, `admin`,
+`equipment`, `media`, `coach`, `system`) exporting `create() → { routes, start? }`. Routes are
+keys `'METHOD /path'` (e.g. `'GET /api/health'`) matched against `req.method + ' ' +
+url.pathname` in `dispatch.js`; two modules declaring one key stops the server from starting.
+Shared pieces sit beside `server.js`: `config.js` (env), `storage.js` (the data interface),
+`session.js`, `http.js`, `throttle.js`, `ceremonies.js`, `accounts.js`, `ip.js`.
+
+Data lives in PostgreSQL (`db/`): `pool.js` (DATABASE_URL, PG 17+, wait, health), `migrate.js` +
+`migrations/NNN-*.sql` (versioned, checksummed; never edit an applied one, add a new one),
+`writer-lock.js` (one server per database), `accounts.js` (users, credentials, push subs,
+invites, device links held in memory as the `db` object; mutate it, then `await saveDb()`, which
+writes the rows that changed in one transaction and rolls memory back if it fails), `state.js`
+(each profile's synced document in `athlete_state`, written only through `stateTx`), and
+`legacy-import.js` / `legacy-export.js` (the one-time import of the old `db.json` +
+`state-<uid>.json` files, and the export back to them). Account rows are the old JSON records
+verbatim in a `doc jsonb` column with keys as generated columns. `DATA_DIR` keeps only `secret`
+(signs session cookies, never in the database) and `uploads/`. Auth is WebAuthn passkeys
+(`@simplewebauthn/server`) plus that signed cookie. Optional pieces gated by env vars:
+`ADMIN_UIDS`, `INVITE_ONLY`, `ALLOW_GUEST`, the activity log (`audit_events`), Web Push (VAPID
+keys made once into `instance_keys`). The `GET/PUT /api/data` contract (`_rev`, `_wid`, 409 with
+the current document) is what the PWA and the phone depend on: keep it byte-for-byte.
 
 ### MCP server (`mcp/src`)
 
 Read-only stdio MCP bridge (`@modelcontextprotocol/sdk`) that lets an LLM client read a single
-user's routines/workouts/body-weight/1RM/muscle-balance directly from the same `DATA_DIR` the API
-writes to — no network call, no extra container. `state.js` loads/derives the data, `tools.js`
+user's routines/workouts/body-weight/1RM/muscle-balance directly from the API's PostgreSQL
+(`OPENGYM_DATABASE_URL`, read-only transactions) — no API call, no extra container. `state.js` loads/derives the data, `tools.js`
 defines the exposed MCP tools (zod-validated schemas), `labels.js` maps internal keys to
 human-readable labels, `index.js` wires it together. See `mcp/README.md` for the client-config
 side (Claude Desktop / Cursor).
@@ -123,20 +138,24 @@ WebAuthn passkeys are bound to an exact hostname (`RP_ID`) and require HTTPS (lo
 when neither is available). Read `docs/SELF_HOSTING.md` before touching auth, session, or
 notification code; it documents the exact env-var contract (`RP_ID`, `ORIGIN`, `PORT`,
 `WEB_PORT`, `NGINX_PORT`, `BACKEND`, `SESSION_DAYS`, `ADMIN_UIDS`, `INVITE_ONLY`, `ALLOW_GUEST`,
-`AUDIT_*`, `VAPID_SUBJECT`) that real deployments depend on.
+`AUDIT_*`, `VAPID_SUBJECT`, `DATABASE_URL`, `POSTGRES_PASSWORD`, `LEGACY_IMPORT`) that real
+deployments depend on.
 
 ### Docker / deploy
 
-`docker-compose.yml` has three services: `media` (one-shot exercise-asset downloader, gitignored
-output), `api`, `web` (multi-stage build of `frontend/` served by nginx, which also proxies
-`/api` → `api` and serves the shared media volume — single origin, required for passkeys).
+`docker-compose.yml` has three services: `db` (postgres:17-alpine, files in `./postgres`,
+`POSTGRES_PASSWORD` from `.env`), `api` (waits for `db`, `DATABASE_URL` built from that password)
+and `web` (multi-stage build of `frontend/` served by nginx, which also proxies `/api` → `api`
+and serves the exercise media baked into the image — single origin, required for passkeys).
+Helm (`helm/`), `kubernetes/` and `contrib/nix/` each run the same PostgreSQL beside the API.
 `web/nginx.conf.template` is rendered from env vars at container start (`NGINX_PORT`, `BACKEND`,
 `PORT`), so host/port remapping works against prebuilt images without a rebuild.
 
 ## Guidelines from CONTRIBUTING.md worth knowing before changing code
 
 - **Dependency-light is a hard constraint, not a preference.** Frontend: React + Router + Zustand
-  and nothing else. `api/`: two dependencies total. New dependencies are a hard sell either side.
+  and nothing else. `api/`: four dependencies (`pg` was the deliberate addition for PostgreSQL).
+  New dependencies are a hard sell either side.
 - Don't commit `media/` or `data/` (gitignored).
 - Training-logic changes (progression, 1RM, session read-back) need a unit test in `src/lib`
   beside the code, not just manual clicking-through.

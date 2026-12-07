@@ -2337,6 +2337,8 @@ export default {
   'Clear search and filters': '검색 및 필터 지우기',
   'Clear the activity log?': '활동 로그를 지울까요?',
   'Cleared the activity log': '활동 로그 지움',
+  'Moved the data from files into the database': '파일의 데이터를 데이터베이스로 옮겼습니다',
+  'Started without checking the old data files (LEGACY_IMPORT=ignore)': '이전 데이터 파일을 확인하지 않고 시작했습니다 (LEGACY_IMPORT=ignore)',
   'Cleared unused photos and videos': '사용하지 않는 사진과 동영상 정리',
   'Coach test passed ✅': '코치 테스트 통과 ✅',
   'Code revoked': '코드가 취소되었습니다',

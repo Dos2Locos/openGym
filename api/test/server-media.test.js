@@ -3,7 +3,7 @@
    delete, and what is left on disk after each refusal. Caps are lowered through the MEDIA_*
    variables where a test needs to cross one. media-receive.test.js and media-gc.test.js cover
    the store itself in-process. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb, storedState, storedAudit, storedAuditText } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -44,7 +44,7 @@ async function start(t, env = {}) {
   }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN, RP_ID: 'localhost', MEDIA_MIN_FREE_MB: '1', ...env }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN, RP_ID: 'localhost', MEDIA_MIN_FREE_MB: '1', ...env }
   });
   const h = { log: '', dataDir, uploads: path.join(dataDir, 'uploads') };
   child.stdout.on('data', d => h.log += d);
@@ -290,7 +290,7 @@ test('the hourly budget answers 429 with Retry-After, and is recorded once', asy
     assert.deepEqual(await r.json(), { error: 'too many uploads, try again later', code: 'locked', retryAfter: retry });
   }
   assert.equal((await h.put(M.jpeg(), { uid: U2 })).status, 201, 'per profile, not per instance');
-  const audit = fs.readFileSync(path.join(h.dataDir, 'audit.log'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  const audit = (await storedAudit(h.dataDir));
   assert.equal(audit.filter(e => e.ev === 'media.throttled').length, 1);
 });
 
@@ -348,7 +348,7 @@ test('a state push starts the grace of a dropped file, and /sweep removes it at 
   assert.deepEqual(await r.json(), { removed: 1, freedBytes: 2000, usage: { bytes: 1000, count: 1, quotaBytes: 200 * 1048576 } });
   assert.equal((await h.get(M.sha(b))).status, 404);
   assert.equal((await h.get(M.sha(a))).status, 200);
-  const audit = fs.readFileSync(path.join(h.dataDir, 'audit.log'), 'utf8');
+  const audit = (await storedAuditText(h.dataDir));
   assert.match(audit, /"ev":"media\.sweep"/);
 });
 
@@ -389,7 +389,7 @@ test('PUT /api/data still answers 200 when the media bookkeeping fails', async t
   // busy machine the reply can be read first.
   for (let i = 0; i < 100 && !/media noteState/.test(h.log); i++) await new Promise(res => setTimeout(res, 20));
   assert.match(h.log, /media noteState/);
-  const saved = JSON.parse(fs.readFileSync(path.join(h.dataDir, `state-${U1}.json`), 'utf8'));
+  const saved = (await storedState(h.dataDir, U1));
   assert.equal(saved._rev, 1, 'the state itself was saved');
 });
 
@@ -434,7 +434,7 @@ test('boot removes the temp files of uploads the previous process was receiving'
   fs.mkdirSync(tmp, { recursive: true });
   fs.writeFileSync(path.join(tmp, 'half-an-upload'), 'x');
   fs.writeFileSync(path.join(dataDir, 'secret'), SECRET);
-  const child = spawn(process.execPath, ['server.js'], { cwd: API, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PORT: '0', DATA_DIR: dataDir } });
+  const child = spawn(process.execPath, ['server.js'], { cwd: API, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir } });
   t.after(() => child.kill('SIGKILL'));
   await boundPort(child);
   assert.deepEqual(fs.readdirSync(tmp), []);
@@ -467,12 +467,12 @@ test('a trickled body is cut after the body deadline on every route but a signed
   assert.equal(r.status, 201, JSON.stringify(r.body));
 });
 
-test('server.js gives a slow upload half an hour, not node\'s default five minutes', () => {
-  const src = fs.readFileSync(path.join(API, 'server.js'), 'utf8');
-  const m = /^server\.requestTimeout\s*=\s*([\d_\s*]+);/m.exec(src);
+test('the server gives a slow upload half an hour, not node\'s default five minutes', () => {
+  const src = fs.readFileSync(path.join(API, 'dispatch.js'), 'utf8');
+  const m = /^\s*server\.requestTimeout\s*=\s*([\d_\s*]+);/m.exec(src);
   assert.ok(m, 'server.requestTimeout is set');
   const ms = m[1].split('*').reduce((a, x) => a * Number(x.replace(/[_\s]/g, '')), 1);
   assert.ok(ms >= 30 * 60000, `requestTimeout is ${ms} ms`);
-  const hm = /^server\.headersTimeout\s*=\s*([\d_\s*]+);/m.exec(src);
+  const hm = /^\s*server\.headersTimeout\s*=\s*([\d_\s*]+);/m.exec(src);
   assert.ok(!hm || hm[1].split('*').reduce((a, x) => a * Number(x.replace(/[_\s]/g, '')), 1) <= 60000, 'headers still have to arrive within a minute');
 });

@@ -16,4 +16,5 @@ openGym {{ .Chart.AppVersion }} is installed.
 {{- end }}
 
 Passkeys need HTTPS and RP_ID ({{ .Values.api.env.RP_ID }}) equal to the hostname people open.
-Back up the {{ .Values.persistence.data.existingClaim | default (printf "%s-data" (include "helm.fullname" .)) }} volume: it is the whole instance.
+Back up two things: the database (pg_dump{{ if include "helm.bundledDatabase" . }}, e.g. kubectl exec {{ include "helm.fullname" . }}-postgresql-0 -- pg_dump -U {{ .Values.postgresql.auth.username }} -Fc {{ .Values.postgresql.auth.database }} > opengym.dump{{ end }})
+and the {{ .Values.persistence.data.existingClaim | default (printf "%s-data" (include "helm.fullname" .)) }} volume (the session secret and the uploads). See docs/SELF_HOSTING_KUBERNETES.md.

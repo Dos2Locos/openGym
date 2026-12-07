@@ -2348,6 +2348,8 @@ export default {
   'Clear search and filters': 'ล้างการค้นหาและตัวกรอง',
   'Clear the activity log?': 'ล้างบันทึกกิจกรรมหรือไม่',
   'Cleared the activity log': 'ล้างบันทึกกิจกรรม',
+  'Moved the data from files into the database': 'ย้ายข้อมูลจากไฟล์ไปยังฐานข้อมูลแล้ว',
+  'Started without checking the old data files (LEGACY_IMPORT=ignore)': 'เริ่มทำงานโดยไม่ตรวจสอบไฟล์ข้อมูลเก่า (LEGACY_IMPORT=ignore)',
   'Cleared unused photos and videos': 'ล้างรูปภาพและวิดีโอที่ไม่ได้ใช้',
   'Coach test passed ✅': 'ทดสอบโค้ชผ่าน ✅',
   'Code revoked': 'เพิกถอนรหัสแล้ว',

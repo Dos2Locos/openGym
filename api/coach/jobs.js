@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import * as cfgStore from './config.js';
+import * as store from './store.js';
 import { adapterFor } from './adapters/index.js';
 import * as payloadLib from './core/payload.js';
 import { runPipeline } from './core/pipeline.js';
@@ -33,8 +34,6 @@ import { cohortForPayload, invalidate as invalidateCohort } from './cohort.js';
 // reached them through this module has to move.
 export { hashPlan, buildPrompt };
 
-const DATA = process.env.DATA_DIR || '/data';
-const COACH_DIR = path.join(DATA, 'coach');
 
 // Five minutes by default. A local model on a small CPU box can legitimately need more; a
 // cloud API that needs more has a problem. COACH_JOB_TIMEOUT_MS overrides, never below one minute.
@@ -45,19 +44,14 @@ const HISTORY_MAX = 20;
 
 /* ---------- per-user store ---------- */
 
-const safe = uid => String(uid).replace(/[^a-zA-Z0-9_-]/g, '');
-const userFile = uid => path.join(COACH_DIR, safe(uid) + '.json');
 const EMPTY = { daily: null, current: null, pending: null, history: [] };
 
+// One record per profile, held in store.js (coach_users on a server).
 export function readUser(uid) {
-  try { return { ...EMPTY, ...JSON.parse(fs.readFileSync(userFile(uid), 'utf8')) }; }
-  catch { return { ...EMPTY }; }
+  return { ...EMPTY, ...(store.getUser(uid) || {}) };
 }
 function writeUser(uid, rec) {
-  fs.mkdirSync(COACH_DIR, { recursive: true, mode: 0o700 });
-  const file = userFile(uid), tmp = file + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(rec), { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  return store.setUser(uid, rec);
 }
 function patchUser(uid, patch) {
   const rec = { ...readUser(uid), ...patch };
@@ -73,8 +67,8 @@ function patchUser(uid, patch) {
  *  and either way finishes without writing anything back (see finish). */
 export function clearUser(uid) {
   const { daily } = readUser(uid);
-  try { fs.unlinkSync(userFile(uid)); } catch { /* nothing to clear */ }
   if (daily?.date === todayISO()) writeUser(uid, { ...EMPTY, daily });
+  else store.setUser(uid, null);
   const queued = queue.findIndex(j => j.uid === uid);
   if (queued >= 0) { queue.splice(queued, 1); inflight.delete(uid); }
   aborts.get(uid)?.abort();
@@ -82,11 +76,18 @@ export function clearUser(uid) {
   invalidateCohort();
 }
 
-/** Every profile with a state file — the population a cohort is drawn from. */
-export function listUserIds() {
-  try {
-    return fs.readdirSync(DATA).filter(f => /^state-[a-zA-Z0-9_-]+\.json$/.test(f)).map(f => f.slice(6, -5));
-  } catch { return []; }
+/* Where profiles' synced documents come from. The Coach does not read them itself: the server
+   hands it its own way of reading them (modules/coach.js), the tests one of their own. */
+let stateSource = null;
+export function useStateSource(src) { stateSource = src; }
+const source = () => {
+  if (!stateSource) throw new Error('coach: no state source — call useStateSource() first');
+  return stateSource;
+};
+
+/** Every profile that has synced — the population a cohort is drawn from. */
+export async function listUserIds() {
+  try { return await source().list(); } catch (e) { console.error('coach: could not list profiles', e.message); return []; }
 }
 
 /* ---------- "compare with others" opt-in ----------
@@ -100,9 +101,8 @@ export function setShare(uid, share) {
   return !!share;
 }
 
-export function readState(uid) {
-  try { return JSON.parse(fs.readFileSync(path.join(DATA, 'state-' + safe(uid) + '.json'), 'utf8')); }
-  catch { return null; }
+export async function readState(uid) {
+  try { return await source().get(uid); } catch { return null; }
 }
 
 /* ---------- caps ---------- */
@@ -194,11 +194,15 @@ export function clampMessage(text) {
  * Enqueue a job. Throws CoachError with a code the routes layer maps to an HTTP status:
  * `off`, `busy`, `cap`, `consent`.
  */
-export function enqueue(uid, opts) {
+export async function enqueue(uid, opts) {
   if (!cfgStore.isEnabled() || !cfgStore.isConnected()) throw new CoachError('off', 'the Coach is not set up on this instance');
   if (inflight.has(uid)) throw new CoachError('busy', 'the Coach is already thinking about your training');
 
-  const S = readState(uid);
+  const S = await readState(uid);
+  // Asked again after the read: another request for this profile may have queued meanwhile, and
+  // nothing below awaits, so from here to inflight.add() the answer cannot change again.
+  if (!cfgStore.isEnabled() || !cfgStore.isConnected()) throw new CoachError('off', 'the Coach is not set up on this instance');
+  if (inflight.has(uid)) throw new CoachError('busy', 'the Coach is already thinking about your training');
   // Consent is enforced here, server-side, not by the screen that collects it: a UI-only gate
   // is not a gate (FR-08/13).
   if (!S?.coach?.consent?.agreedAt) throw new CoachError('consent', 'the Coach needs your go-ahead first');
@@ -315,7 +319,7 @@ export function setProposalHook(fn) { onProposal = fn; }
 async function execute(job) {
   patchUser(job.uid, { current: { id: job.id, kind: job.kind, state: 'running', startedAt: job.startedAt } });
 
-  const S = readState(job.uid);
+  const S = await readState(job.uid);
   if (!S) return finish(job, { outcome: 'failed', errorClass: 'nostate' });
   // Checked again here, not only at enqueue: a job can wait behind two others, and consent
   // withdrawn or the Coach switched off in the meantime means no payload leaves for it.
@@ -344,7 +348,7 @@ async function execute(job) {
     lang: job.lang || (S.langAuto === true ? payloadLib.langTag(process.env.DEFAULT_LANG) : null),
     // The room's medians ride along on a review or a debrief when the admin allows it and
     // this person opted in; null otherwise, and the payload then carries no `cohort` at all.
-    cohort: (job.kind === 'review' || job.kind === 'debrief') ? cohortForPayload(job.uid) : null
+    cohort: (job.kind === 'review' || job.kind === 'debrief') ? await cohortForPayload(job.uid) : null
   });
   // The payload is paid for with the instance's key, and it is built from state the client
   // wrote. The builder bounds each field; a payload that is still bigger than any real training
@@ -496,19 +500,15 @@ export async function testRun() {
  */
 export function recoverOnBoot() {
   let n = 0;
-  try {
-    for (const f of fs.readdirSync(COACH_DIR)) {
-      if (!f.endsWith('.json')) continue;
-      const uid = f.replace(/\.json$/, '');
-      const rec = readUser(uid);
-      if (!rec.current) continue;
-      writeUser(uid, {
-        ...rec, current: null,
-        history: [...(rec.history || []), { id: rec.current.id, kind: rec.current.kind, outcome: 'failed', errorClass: 'restart', at: Date.now() }].slice(-HISTORY_MAX)
-      });
-      n++;
-    }
-  } catch { /* no coach dir yet */ }
+  for (const uid of store.userIds()) {
+    const rec = readUser(uid);
+    if (!rec.current) continue;
+    writeUser(uid, {
+      ...rec, current: null,
+      history: [...(rec.history || []), { id: rec.current.id, kind: rec.current.kind, outcome: 'failed', errorClass: 'restart', at: Date.now() }].slice(-HISTORY_MAX)
+    });
+    n++;
+  }
   if (n) console.log(`coach: cleared ${n} job(s) interrupted by restart`);
   return n;
 }

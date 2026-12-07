@@ -5,6 +5,13 @@ namespace: fitness
 resources:
   - namespace.yaml
   - pvc.yaml
+  - postgresql.yaml
   - deployment.yaml
   - service.yaml
   - httproute.yaml
+# The database password, from postgres.env (see postgres.env.example). The suffix kustomize adds
+# to the name rolls the pods when the password file changes.
+secretGenerator:
+  - name: opengym-db
+    envs:
+      - postgres.env

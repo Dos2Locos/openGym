@@ -2,7 +2,7 @@
    full disk or a bind mount that had come back read-only, where every write path in the server is
    broken and the container's healthcheck (`wget --spider`, api/Dockerfile) still reads healthy.
    It writes a probe file under DATA_DIR now, and answers 503 when it cannot. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -31,7 +31,7 @@ function seedDir() {
 async function startServer(t, dataDir) {
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
   });
   t.after(() => { child.kill('SIGKILL'); fs.chmodSync(dataDir, 0o700); fs.rmSync(dataDir, { recursive: true, force: true }); });
   let log = '';
@@ -49,7 +49,7 @@ test('a writable data directory answers 200, and says so', async t => {
   const h = await startServer(t, seedDir());
   const r = await fetch(`${h.api}/api/health`);
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), { ok: true, users: 1, writable: true });
+  assert.deepEqual(await r.json(), { ok: true, users: 1, writable: true, database: true });
 });
 
 test('a data directory the server cannot write to is 503, not healthy', async t => {
@@ -64,7 +64,7 @@ test('a data directory the server cannot write to is 503, not healthy', async t 
   fs.chmodSync(dir, 0o500);                       // r-x: the mount came back read-only
   const r = await fetch(`${h.api}/api/health`);
   assert.equal(r.status, 503, 'wget --spider reads this as unhealthy, which is the point');
-  assert.deepEqual(await r.json(), { ok: false, writable: false });
+  assert.deepEqual(await r.json(), { ok: false, writable: false, database: true });
   // The child's stderr is a pipe of its own, with no ordering guarantee against the socket the
   // answer came back on — the line can land after the fetch resolves, and did in 1 run of 130.
   for (let i = 0; i < 100 && !/health: cannot write to/.test(h.log()); i++) await new Promise(r => setTimeout(r, 20));

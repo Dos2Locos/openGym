@@ -1,7 +1,7 @@
 /* openapi.yaml says of itself: "Every route the server registers is documented here; if you add
    a route there, add it here too." Sixteen of them were not — the whole AI Coach surface, user
    and admin. Nothing was checking, so this does: the route table is one `'METHOD /path':` key per
-   handler in two files, and the spec is one `get:`/`post:` under one path key, both of which can
+   handler in the server's modules (modules/*.js) and coach/routes.js, and the spec is one `get:`/`post:` under one path key, both of which can
    be read without a YAML parser (there is none in this package, by design).
 
    Plus the trap this test was written after: the doc generator renders the tags it knows and
@@ -16,6 +16,9 @@ const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT = path.join(API, '..');
 const read = f => fs.readFileSync(f, 'utf8');
 const spec = read(path.join(API, 'openapi.yaml'));
+// Every file that declares routes: one module per area (server.js only puts them together).
+const MODULES = fs.readdirSync(path.join(API, 'modules')).filter(f => f.endsWith('.js')).map(f => path.join(API, 'modules', f));
+const serverSource = () => MODULES.map(read).join('\n');
 
 /** Every `'GET /api/x': async (req, res)` key in the route table. */
 const routeKeys = src => [...src.matchAll(/^\s*'(GET|POST|PUT|DELETE) (\/api\/[^']*)':/gm)].map(m => `${m[1]} ${m[2]}`);
@@ -38,7 +41,7 @@ function specOperations(yaml) {
 
 test('every route the server registers is in openapi.yaml, and nothing else is', () => {
   const routes = new Set([
-    ...routeKeys(read(path.join(API, 'server.js'))),
+    ...MODULES.flatMap(f => routeKeys(read(f))),
     ...routeKeys(read(path.join(API, 'coach', 'routes.js')))
   ]);
   const ops = new Set(specOperations(spec));
@@ -68,7 +71,7 @@ test('every tag the spec uses is one the docs generator renders', () => {
 /* The e-mail routes answer with codes a client switches on. /api/register/password answered
    `400 email-invalid` for a while with the spec listing only the password policy under 400. */
 test('every error code the e-mail and password signup routes return is in their spec entry', () => {
-  const server = read(path.join(API, 'server.js'));
+  const server = serverSource();
   const handler = key => {
     const start = server.indexOf(`  '${key}': async`);
     assert.ok(start >= 0, key);

@@ -4,9 +4,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { tempData } from './helpers.mjs';
+import { tempData, fileStateSource } from './helpers.mjs';
 
-tempData();
+const DIR = tempData();
 const cfg = await import('../coach/config.js');
 const { coachRoutes } = await import('../coach/routes.js');
 
@@ -164,7 +164,8 @@ test('the disclosure names the provider and the same five categories the payload
 test('a debrief is enqueued as its own kind, and the cohort routes gate on the admin switch and the opt-in', async () => {
   fresh({ community: false });
   const jobs = await import('../coach/jobs.js');
-  const { writeState, sampleState } = await import('./helpers.mjs');
+  jobs.useStateSource(fileStateSource(DIR));
+  const { writeState, sampleState, daysAgo } = await import('./helpers.mjs');
   const { forcePrivilegeVerdict } = await import('../coach/adapters/spawn.js');
   forcePrivilegeVerdict({ ok: true, dropped: false, why: 'pinned by the test suite' });
   writeState(process.env.DATA_DIR, 'admin-1', sampleState());
@@ -196,7 +197,7 @@ test('a debrief is enqueued as its own kind, and the cohort routes gate on the a
   while (jobs.status('admin-1').job && Date.now() < until) await new Promise(res => setTimeout(res, 25));
   const s = jobs.status('admin-1');
   assert.equal(s.pending.kind, 'debrief');
-  assert.deepEqual(s.pending.workout, { id: 'w1', d: '2026-07-20', name: 'Full body A', minutes: 45, vol: 600, sets: 3, prs: 0 });
+  assert.deepEqual(s.pending.workout, { id: 'w1', d: daysAgo(2), name: 'Full body A', minutes: 45, vol: 600, sets: 3, prs: 0 });
   assert.equal(s.pending.score, 8);
   assert.ok(s.pending.summary.includes('3 sets'));
   assert.ok(Array.isArray(s.pending.nextTime) && s.pending.nextTime.length);

@@ -4,7 +4,7 @@
    send path will actually connect to. Both ends are covered here: subscribe refuses, and a
    private literal already sitting in db.json is refused at send time without a socket being
    opened. Real server.js in a child. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb, storedDb } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import net from 'node:net';
@@ -39,7 +39,7 @@ async function startServer(t, subs = []) {
   }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
   });
   const h = { api: '', dataDir, log: '' };
   child.stdout.on('data', d => h.log += d);
@@ -93,6 +93,6 @@ test('a private literal already stored as an endpoint is refused at send time, n
   assert.equal(r.status, 200);
   assert.deepEqual(hits, [], 'no socket reached the private address');
   assert.match(h.log, /push endpoint refused u_test_1/);
-  const db = JSON.parse(fs.readFileSync(path.join(h.dataDir, 'db.json'), 'utf8'));
+  const db = (await storedDb(h.dataDir));
   assert.equal(db.subs.length, 0, 'the unusable subscription is gone from db.json');
 });

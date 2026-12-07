@@ -4,7 +4,7 @@
    those lists and dereferences what it finds. One throw is a 500 for the whole drill-down: the
    sheet never leaves "Loading…", and the Disable button lives inside that sheet, so the account
    an operator opened the dashboard to stop stays un-disableable. Real server.js in a child. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb, storedDb, plantState } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -36,7 +36,7 @@ async function startServer(t, env = {}) {
   }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', ...env }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost', ...env }
   });
   const h = { api: '', log: '', dataDir };
   child.stdout.on('data', d => h.log += d);
@@ -48,7 +48,7 @@ async function startServer(t, env = {}) {
   h.api = `http://127.0.0.1:${h.port}`;
   // The boot line is fine; anything that looks like a stack frame after this is a defect.
   h.stackFrames = () => h.log.split('\n').filter(l => /^\s+at /.test(l)).length;
-  h.plant = S => fs.writeFileSync(path.join(h.dataDir, `state-${VICTIM}.json`), JSON.stringify(S));
+  h.plant = S => plantState(h.dataDir, VICTIM, S);
   h.get = async p => { const r = await fetch(`${h.api}${p}`, { headers: asAdmin }); return { status: r.status, body: await r.json() }; };
   return h;
 }
@@ -76,7 +76,7 @@ const DOCS = {
 test('GET /api/admin/user opens a profile whose stored state predates the entry filter', async t => {
   const h = await startServer(t);
   for (const [what, doc] of Object.entries(DOCS)) {
-    h.plant(doc);
+    await h.plant(doc);
     const r = await h.get(`/api/admin/user?id=${VICTIM}`);
     assert.equal(r.status, 200, `${what}: ${JSON.stringify(r.body)}`);
     // Counts are numbers in every case, and count only what is an entry.
@@ -94,7 +94,7 @@ test('GET /api/admin/user opens a profile whose stored state predates the entry 
 test('GET /api/admin/user carries no training data, only metadata and counts', async t => {
   const h = await startServer(t);
   const ref = { kind: 'image', hash: 'a'.repeat(64), mime: 'image/webp', size: 10, width: 8, height: 6, at: 1 };
-  h.plant({ workouts: [{ ...okW, media: [ref] }], routines: [okR], bodyweight: [okB], measurements: [{ d: '2026-10-01', waist: 80 }], unit: 'kg' });
+  await h.plant({ workouts: [{ ...okW, media: [ref] }], routines: [okR], bodyweight: [okB], measurements: [{ d: '2026-10-01', waist: 80 }], unit: 'kg' });
   const r = await h.get(`/api/admin/user?id=${VICTIM}`);
   assert.equal(r.status, 200);
   assert.deepEqual(r.body.counts, { workouts: 1, bodyweight: 1, measurements: 1, routines: 1 });
@@ -113,7 +113,7 @@ test('GET /api/admin/users says whether the activity log is on', async t => {
 test('the user list and the disable switch survive the same document', async t => {
   const h = await startServer(t);
   for (const [what, doc] of Object.entries(DOCS)) {
-    h.plant(doc);
+    await h.plant(doc);
     const r = await h.get('/api/admin/users');
     assert.equal(r.status, 200, what);
     const row = r.body.users.find(u => u.id === VICTIM);
@@ -123,10 +123,10 @@ test('the user list and the disable switch survive the same document', async t =
     assert.equal(row.workouts, Array.isArray(doc.workouts) ? doc.workouts.filter(w => w && typeof w === 'object' && !Array.isArray(w)).length : 0, what);
   }
   // The end state the whole thing is about: the account can be stopped from the dashboard.
-  h.plant(DOCS['a null routine entry']);
+  await h.plant(DOCS['a null routine entry']);
   const r = await fetch(`${h.api}/api/admin/user/disable`, { method: 'POST', headers: asAdmin, body: JSON.stringify({ id: VICTIM, disabled: true }) });
   assert.equal(r.status, 200);
-  assert.equal(JSON.parse(fs.readFileSync(path.join(h.dataDir, 'db.json'), 'utf8')).users.find(u => u.id === VICTIM).disabled, true);
+  assert.equal((await storedDb(h.dataDir)).users.find(u => u.id === VICTIM).disabled, true);
   // …and the audit log still reads back, with that change in it.
   const a = await h.get('/api/admin/audit?limit=10&cat=');
   assert.equal(a.status, 200);
@@ -138,7 +138,7 @@ test('the user list and the disable switch survive the same document', async t =
 // showed "last sync never" — only a push moved the document's `_ts`. A pull counts too.
 test('a pull shows as the last sync, in the list and the drill-down', async t => {
   const h = await startServer(t);
-  h.plant({ _rev: 3, workouts: [okW] });
+  await h.plant({ _rev: 3, workouts: [okW] });
   let row = (await h.get('/api/admin/users')).body.users.find(u => u.id === VICTIM);
   assert.equal(row.lastSync, null);
   const before = Date.now();
@@ -148,9 +148,9 @@ test('a pull shows as the last sync, in the list and the drill-down', async t =>
   assert.ok(row.lastSync >= before, JSON.stringify(row));
   assert.ok((await h.get(`/api/admin/user?id=${VICTIM}`)).body.lastSync >= before);
   // Kept across a restart: it is on the user record.
-  assert.ok(JSON.parse(fs.readFileSync(path.join(h.dataDir, 'db.json'), 'utf8')).users.find(u => u.id === VICTIM).lastPull >= before);
+  assert.ok((await storedDb(h.dataDir)).users.find(u => u.id === VICTIM).lastPull >= before);
   // A later push still wins when it is the newer of the two.
-  h.plant({ _rev: 4, _ts: Date.now() + 60000, workouts: [okW] });
+  await h.plant({ _rev: 4, _ts: Date.now() + 60000, workouts: [okW] });
   row = (await h.get('/api/admin/users')).body.users.find(u => u.id === VICTIM);
   assert.ok(row.lastSync > Date.now());
 });

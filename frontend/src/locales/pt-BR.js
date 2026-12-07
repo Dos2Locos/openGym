@@ -1498,6 +1498,8 @@ export const PT_BR_OVERRIDES = {
   'Clear search and filters': 'Limpar busca e filtros',
   'Clear the activity log?': 'Limpar o registro de atividade?',
   'Cleared the activity log': 'Limpou o registro de atividade',
+  'Moved the data from files into the database': 'Moveu os dados dos arquivos para o banco de dados',
+  'Started without checking the old data files (LEGACY_IMPORT=ignore)': 'Iniciou sem verificar os arquivos de dados antigos (LEGACY_IMPORT=ignore)',
   'Cleared unused photos and videos': 'Limpou fotos e vídeos não usados',
   'Coach test passed ✅': 'Teste do Treinador aprovado ✅',
   'Code revoked': 'Código revogado',

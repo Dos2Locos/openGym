@@ -23,6 +23,8 @@ pkgs.testers.runNixOSTest {
         origin = "http://localhost:8080";
         nginx.enable = true; # exercise the module-managed vhost path
       };
+      # A fresh machine: no cluster to upgrade, so the version openGym needs.
+      services.postgresql.package = pkgs.postgresql_17;
 
       system.stateVersion = "25.05";
       environment.systemPackages = [ pkgs.curl ];
@@ -37,6 +39,8 @@ pkgs.testers.runNixOSTest {
     direct = machine.succeed("curl -fsS http://127.0.0.1:3000/api/health")
     machine.log(f"[direct] {direct}")
     assert '"ok":true' in direct, f"unexpected /api/health body: {direct}"
+    # services.postgresql came up with the module, and the API reached it over its socket.
+    assert '"database":true' in direct, f"the API has no database: {direct}"
 
     machine.wait_for_unit("nginx.service")
     machine.wait_for_open_port(80)

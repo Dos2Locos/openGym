@@ -3,7 +3,7 @@
    every boot (an upsert that keeps `created`), asks /api/push/status before Settings shows "on",
    and tags it with a device id so a rest-timer alert goes to the device that started the rest.
    Real server.js in a child. */
-import { test } from 'node:test';
+import { pgTest as test, serverDb, storedDb } from './helpers.mjs';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -33,7 +33,7 @@ async function startServer(t, subs = []) {
   }));
   const child = spawn(process.execPath, ['server.js'], {
     cwd: API, stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
+    env: { ...process.env, DATABASE_URL: await serverDb(dataDir), PORT: '0', DATA_DIR: dataDir, ORIGIN: 'http://localhost:8080', RP_ID: 'localhost' }
   });
   const h = { api: '', dataDir, log: '' };
   child.stdout.on('data', d => h.log += d);
@@ -45,7 +45,7 @@ async function startServer(t, subs = []) {
   h.api = `http://127.0.0.1:${h.port}`;
   return h;
 }
-const readDb = h => JSON.parse(fs.readFileSync(path.join(h.dataDir, 'db.json'), 'utf8'));
+const readDb = async h => (await storedDb(h.dataDir));
 const post = (h, p, body, hdr = cookie) => fetch(`${h.api}${p}`, { method: 'POST', headers: hdr, body: JSON.stringify(body) });
 const status = (h, endpoint, hdr = cookie) => fetch(`${h.api}/api/push/status?endpoint=${encodeURIComponent(endpoint)}`, { headers: hdr }).then(r => r.json());
 
@@ -57,12 +57,12 @@ test('status tells whether the server holds the endpoint; subscribe is an upsert
   assert.equal((await post(h, '/api/push/subscribe', { subscription: { endpoint, keys }, deviceId: 'dev_aaaaaaaa' })).status, 200);
   assert.deepEqual(await status(h, endpoint), { subscribed: true, deviceId: 'dev_aaaaaaaa' });
   assert.deepEqual(await status(h, endpoint, other), { subscribed: false }, 'another account does not see it');
-  const first = readDb(h).subs[0];
+  const first = (await readDb(h)).subs[0];
   assert.equal(first.deviceId, 'dev_aaaaaaaa');
 
   await new Promise(r => setTimeout(r, 20));
   assert.equal((await post(h, '/api/push/subscribe', { subscription: { endpoint, keys: { p256dh: 'p2', auth: 'a2' } }, deviceId: 'dev_bbbbbbbb' })).status, 200);
-  const subs = readDb(h).subs;
+  const subs = (await readDb(h)).subs;
   assert.equal(subs.length, 1, 'same endpoint sent again is one row');
   assert.equal(subs[0].created, first.created, 'created survives the re-send');
   assert.equal(subs[0].deviceId, 'dev_bbbbbbbb');
@@ -70,7 +70,7 @@ test('status tells whether the server holds the endpoint; subscribe is an upsert
 
   // a device id that is not a short token is dropped, not stored
   assert.equal((await post(h, '/api/push/subscribe', { subscription: { endpoint: 'https://push.example/two', keys }, deviceId: { evil: true } })).status, 200);
-  assert.equal('deviceId' in readDb(h).subs.find(s => s.endpoint.endsWith('/two')), false);
+  assert.equal('deviceId' in (await readDb(h)).subs.find(s => s.endpoint.endsWith('/two')), false);
 
   assert.equal((await fetch(`${h.api}/api/push/status?endpoint=x`)).status, 401);
 });
@@ -89,7 +89,7 @@ test('a row stored without a device id: status says so, and the owner re-sending
 
   assert.equal((await post(h, '/api/push/subscribe', { subscription: { endpoint, keys: browserKeys }, deviceId: 'dev_phone000' })).status, 200);
   assert.deepEqual(await status(h, endpoint), { subscribed: true, deviceId: 'dev_phone000' });
-  assert.deepEqual(readDb(h).subs, [{ userId: 'u_test_1', endpoint, keys: browserKeys, deviceId: 'dev_phone000', created }],
+  assert.deepEqual((await readDb(h)).subs, [{ userId: 'u_test_1', endpoint, keys: browserKeys, deviceId: 'dev_phone000', created }],
     'one row, the same account, the same keys, its original created, and now a device id');
 });
 
@@ -107,7 +107,7 @@ test('a re-send without a usable device id keeps the id the row has', async t =>
     const r = await post(h, '/api/push/subscribe', { subscription: { endpoint, keys: browserKeys }, deviceId });
     assert.equal(r.status, 200, `deviceId ${JSON.stringify(deviceId)}`);
     assert.deepEqual(await r.json(), { ok: true });
-    assert.deepEqual(readDb(h).subs, [{ userId: 'u_test_1', endpoint, keys: browserKeys, deviceId: 'dev_phone000', created }],
+    assert.deepEqual((await readDb(h)).subs, [{ userId: 'u_test_1', endpoint, keys: browserKeys, deviceId: 'dev_phone000', created }],
       `deviceId ${JSON.stringify(deviceId)} leaves the row as it was`);
   }
   // a usable one still replaces it

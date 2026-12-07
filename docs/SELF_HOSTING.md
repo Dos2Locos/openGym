@@ -1,6 +1,7 @@
 # Self-hosting openGym
 
-openGym is two small containers (a web server and an API) plus a folder of your data.
+openGym is two small containers (a web server and an API), a PostgreSQL database beside them,
+and a small folder for the session key and uploaded photos.
 This guide takes you from "just cloned it" to "using it from my phone over the internet".
 
 **On this page**
@@ -9,10 +10,10 @@ This guide takes you from "just cloned it" to "using it from my phone over the i
 2. [The passkey requirement](#2-understand-the-passkey-requirement-important) — why your phone needs HTTPS
 3. [HTTPS on your own domain](#3-expose-it-over-https-on-your-own-domain) — Cloudflare Tunnel, Caddy, Traefik, nginx
 4. [Multiple users](#4-multiple-users) — admin dashboard, invites, equipment types, language, activity log, password sign-in
-5. [Fitting into an existing stack](#5-fitting-it-into-an-existing-stack) — ports, subpaths, media uploads
+5. [Fitting into an existing stack](#5-fitting-it-into-an-existing-stack) — ports, subpaths, your own PostgreSQL, media uploads
 6. [Backups](#6-backups)
 7. [Notifications](#7-notifications)
-8. [Updating](#8-updating)
+8. [Updating](#8-updating) — including [from the file layout](#upgrading-from-the-file-layout) and [going back](#going-back-to-a-version-before-postgresql)
 - [Passkeys fail even though `RP_ID` looks right](#passkeys-fail-even-though-rp_id-looks-right)
 - [Which passkey providers work](#which-passkey-providers-work)
 - [Troubleshooting](#troubleshooting)
@@ -28,10 +29,14 @@ Requirements: [Docker](https://docs.docker.com/get-docker/) with the Compose plu
 git clone https://github.com/DuarteSantos8/openGym   # or https://gitlab.com/DuarteSantos8/opengym — same repo
 cd openGym
 cp .env.example .env
+# the database password — required, nobody ever types it, so make it random:
+sed -i.bak "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 24)/" .env
 docker compose pull   # prebuilt images from ghcr.io (amd64 + arm64; the same images are on GitLab's registry) — or skip and build from source
 docker compose up -d
 ```
 
+- Three services start: `db` (PostgreSQL 17, its files in `./postgres`), `api` (waits for the
+  database, creates its tables on the first start) and `web`.
 - The exercise stills and animations (180 px, ~80 MB) ship inside the web image; nothing is downloaded on first start. An old `media/` folder and its two volume lines from before v1.4.0 are no longer used: harmless if you keep them, safe to delete.
 - Open **http://localhost:8080** and create a profile with a passkey.
 - Rather build from source than pull prebuilt images? Skip `docker compose pull` and run
@@ -41,7 +46,7 @@ Check it's healthy:
 
 ```bash
 docker compose ps
-curl http://localhost:8080/api/health      # {"ok":true,...}
+curl http://localhost:8080/api/health      # {"ok":true,...,"database":true}
 ```
 
 Logs: `docker compose logs -f`. Stop: `docker compose down`.
@@ -204,8 +209,8 @@ you turn it on, register your own profile before you share the address.
 "First" is decided at the moment of registration: the instance had no profiles at all. It is
 never applied after the fact — an instance that already has profiles promotes nobody when it is
 upgraded — and an instance whose profiles were all deleted counts as fresh again. The flag is
-stored as `"admin": true` on that profile's entry in `./data/db.json`; delete that line (with the
-stack stopped) to take it back.
+stored as `"admin": true` on that profile's account in the database. To take it back, with the
+API stopped: `docker compose exec db psql -U opengym opengym -c "UPDATE users SET doc = doc - 'admin' WHERE id = '<id>'"`.
 
 If you'd rather control who gets in, these optional settings in `.env` turn that around:
 
@@ -220,8 +225,8 @@ Create your own profile before you switch `INVITE_ONLY` on: with no profile and 
 nobody could generate the first code.
 
 For more admins (or on an instance that existed before `FIRST_USER_ADMIN`), copy the id from
-**Settings → Account → Account ID** (tap it to copy; it is also in `./data/db.json` under
-`users[].id`) and put it in `ADMIN_UIDS`. The same row is how anyone on your instance tells you
+**Settings → Account → Account ID** (tap it to copy; the admin console shows it too) and put it
+in `ADMIN_UIDS`. The same row is how anyone on your instance tells you
 which account is theirs when they need help. Admins get an **Admin dashboard** link in Settings → Account
 that opens the console (`/console`, laid out for a computer and usable on a phone): who's training
 right now, every account with its counts of workouts, weigh-ins and routines, the ability to
@@ -264,8 +269,8 @@ its own list under **Settings → Equipment → Manage equipment types**, with t
 translations. Admins signed in find the same row there; it opens the console's Equipment section. That
 list stays on the device and is not uploaded when it later signs in to a server.
 
-The list lives in `./data/equipment.json` (see [Backups](#6-backups)). An instance without that
-file behaves exactly as before; it is written the first time an admin changes something.
+The list lives in the database (see [Backups](#6-backups)). An instance whose admins never added
+a type behaves exactly as before.
 
 ### Default language
 
@@ -292,8 +297,10 @@ asks for, is written in `DEFAULT_LANG` when it is set.
 
 The dashboard also keeps an **activity log**: sign-ins, sign-outs, failed attempts, refused
 signups, and every admin action (disabling an account, creating or revoking an invite code). It
-lives in `./data/audit.log` as one JSON object per line, so `tail -f data/audit.log` and `jq`
-work on it directly, and the dashboard reads the same file.
+lives in the database, one JSON record per event (`audit_events`). To read it outside the
+console: `docker compose exec db psql -U opengym opengym -Atc "SELECT doc FROM audit_events ORDER BY id DESC LIMIT 20"`,
+or `scripts/export-json.mjs` (see [Backups](#6-backups)), which writes it as `audit.log`, one JSON
+object per line, for `jq`.
 
 It is on by default and keeps the last 5,000 events or 90 days, whichever comes first
 (`AUDIT_LOG=0` turns it off entirely; `AUDIT_MAX` and `AUDIT_DAYS` change the caps). **IP
@@ -389,9 +396,9 @@ to anyone; it is only a second name that points at the account, and the password
 - Only the owner (in Settings) and admins (the user list and the user's page in the admin
   dashboard) ever see the address. It is not written to the activity log (entries show it masked,
   `a…@e…`) or the container log, is not part of what the Coach, the MCP server or plan sharing
-  see, and is not in `/api/me`. It is stored in `db.json` as `email` on the user, lower-cased.
+  see, and is not in `/api/me`. It is stored on the account as `email`, lower-cased.
 - With `PASSWORD_LOGIN` off, the row and the field are hidden and the address is not used; it
-  stays in `db.json` for when the flag comes back.
+  stays on the account for when the flag comes back.
 
 **What an e-mail gives away.** A profile trying to take an address already in use is told so,
 which says "some profile on this instance uses this address" — never which one. The alternative,
@@ -429,8 +436,8 @@ a LAN-only address, see [SELF_HOSTING_HTTPS.md](./SELF_HOSTING_HTTPS.md).
 
 - A passkey cannot be phished, reused or guessed — it is bound to your hostname and never leaves
   the device. A password can be all three, which is why passkeys stay the default everywhere.
-- `db.json` holds a scrypt hash of each password (N=2^15, r=8, p=1, 16-byte random salt). Someone
-  with a copy of `./data` can try guesses offline, slowly; a passkey's public key gives them
+- The database holds a scrypt hash of each password (N=2^15, r=8, p=1, 16-byte random salt).
+  Someone with a copy of it can try guesses offline, slowly; a passkey's public key gives them
   nothing to try.
 - Guessing online is throttled. Five wrong passwords for an account — named by its name or its
   e-mail — are free; the sixth pauses password sign-in for that account for a minute, doubling up to an hour, whoever
@@ -462,7 +469,7 @@ the API without the web container, leave `TRUST_PROXY` off unless whatever is in
 (not appends to) `X-Forwarded-For`.
 
 **Switching it off again** hides all of it and makes every password route answer 404. The stored
-hashes stay in `db.json` and work again if you switch it back on — but while it is off, a profile
+hashes stay in the database and work again if you switch it back on — but while it is off, a profile
 that only has a password cannot sign in.
 
 The mobile app keeps pairing: someone with a password signs in to the website with it and pairs
@@ -547,6 +554,38 @@ Either way, keep `ORIGIN` and `RP_ID` pointing at the address in the browser's b
 subpath changes nothing about section 2 — but it does mean two instances under one hostname share
 a passkey scope and can see each other's credentials. Give each its own hostname if that matters.
 
+### Your own PostgreSQL
+
+The bundled `db` service is a plain `postgres:17-alpine` with its files in `./postgres`. To use a
+PostgreSQL you already run instead, give the API its address in `.env` and start the stack
+without `db`:
+
+```bash
+DATABASE_URL=postgres://opengym:<password>@db.internal:5432/opengym   # ?sslmode=require for TLS
+```
+
+```bash
+docker compose up -d api web
+```
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DATABASE_URL` | built from `POSTGRES_PASSWORD` for the bundled `db` | The database. Required: the API does not start without one. |
+| `POSTGRES_PASSWORD` | — | The bundled database's password. Read by PostgreSQL only when `./postgres` is first created. |
+| `DATABASE_POOL_MAX` | `10` | Connections the API may open. |
+| `DATABASE_CONNECT_TIMEOUT_MS` | `30000` | How long the API waits at start-up for the database to answer before it gives up (it says which host it tried, never the password). |
+| `LEGACY_IMPORT` | empty | `ignore` lets the API start past a refusal of the [file import](#upgrading-from-the-file-layout). |
+
+The user needs to own its database (it creates and migrates its own tables). **PostgreSQL 17 or
+later** is required; the API refuses an older one at start-up, naming the version it found. To
+move an older server of your own to 17, upgrade it in place with `pg_upgrade`, or take a
+`pg_dump` from the old one and `pg_restore` it into a new 17.
+
+One API per database: the API keeps the accounts in memory between writes, so it takes a lock on
+the database at start-up, and a second API pointed at the same database refuses to start
+(`another openGym server is already running against this database`). Edit the database by hand
+only with the API stopped.
+
 ### Photos and videos of custom exercises
 
 Anyone signed in can give an exercise they made one photo, GIF or short video (and, separately,
@@ -593,8 +632,8 @@ timeout the app can only report as "The server refused the file as too large":
 **What is removed, and when.** A file goes when its owner's stored state has not used it for
 `MEDIA_GC_GRACE_DAYS` (checked every hour), after one hour unused when the owner's quota is full,
 at once when the owner uses "Reset everything", and with the profile when an admin deletes it.
-Nothing is deleted because a state file does not parse or a profile is missing from `db.json`: a
-folder whose profile is not in `db.json` is left alone and logged once. A device that still has a
+Nothing is deleted because a profile's state cannot be read or a profile no longer exists: a
+folder whose profile is not on the instance is left alone and logged once. A device that still has a
 file the server removed uploads it again.
 
 **Privacy.** The app re-encodes photos on the device, so no EXIF or GPS data survives, and blanks
@@ -605,40 +644,61 @@ are not encrypted at rest — whoever can read that folder can see them.
 
 ## 6. Backups
 
-Everything is in `./data`:
+Two things make up an instance:
+
+- **the database** — every account and passkey, every profile's routines, workouts and weigh-ins,
+  the activity log, the equipment types your admins added and the AI Coach's settings;
+- **`./data`** — `secret`, the key every session cookie is signed with and that stored Coach
+  credentials are encrypted with, and `uploads/`, the photos and videos of custom exercises.
+
+Back up both, together:
 
 ```bash
-tar czf opengym-backup-$(date +%F).tar.gz data/
+docker compose exec -T db pg_dump -U opengym -Fc opengym > opengym-$(date +%F).dump
+tar czf opengym-data-$(date +%F).tar.gz data/
 ```
 
-That archive contains all profiles, passkeys and workout history — and, if the activity log is
-on, `audit.log` with everyone's sign-in times. The equipment types your admins added, the needs they set on catalogue
-exercises and the proposals waiting for them are in `equipment.json`, in the same folder. Worth knowing before you ship the archive to a
-backup service you don't run. Restore by unpacking it back into the project folder. (Individual
-users can also export their own data as JSON from Settings → Data & backup.)
+`pg_dump` takes a consistent copy while everything keeps running. Do **not** back up `./postgres`
+by copying or archiving it while the database runs: what that produces may not start again.
 
-The photos and videos of custom exercises are in `data/uploads/`, and they are most of what makes
-the archive large. To leave them out:
+The dump holds all profiles and their history and — with the activity log on — everyone's
+sign-in times. Worth knowing before you ship it to a backup service you don't run. What it does
+not hold is `secret`: a dump on its own cannot be used to sign in as anyone or to decrypt a stored
+Coach credential, which is why the two are kept apart. Individual users can also export their own
+data as JSON from Settings → Data & backup.
+
+**Restoring**, into a stack whose `./postgres` is empty (a new machine, or after `docker compose
+down` and moving the old `./postgres` aside):
 
 ```bash
-tar czf opengym-backup-$(date +%F).tar.gz --exclude=data/uploads data/
+tar xzf opengym-data-2026-10-18.tar.gz              # ./data back, secret and uploads
+docker compose up -d db                              # an empty database
+docker compose exec -T db pg_restore -U opengym -d opengym --no-owner < opengym-2026-10-18.dump
+docker compose up -d                                 # api and web
+```
+
+The photos and videos are most of what makes the data archive large. To leave them out:
+
+```bash
+tar czf opengym-data-$(date +%F).tar.gz --exclude=data/uploads data/
 ```
 
 Restored without them, every profile is intact, and an exercise whose file is gone shows a
 placeholder until one of its owner's devices — each keeps its own copy — uploads it again. When
-you move openGym to another server, copy the whole `data/`, `uploads/` included; each person can
-also carry their own through Settings → Data & backup → *Export with photos & videos* and import it there.
+you move openGym to another server, move the dump and the whole `data/`, `uploads/` included;
+each person can also carry their own through Settings → Data & backup → *Export with photos &
+videos* and import it there.
 
-If you enabled the AI Coach with the Codex provider, note what this archive deliberately does
-**not** contain: `./coach-auth`, where that provider keeps its refreshable sign-in. It is a
-sibling of `./data` rather than a folder inside it precisely so that a live credential does not
-end up in every backup you are told to make — an archive like this gets copied to laptops and
-cloud drives, and a refresh token keeps working wherever it lands. Nothing in `./coach-auth`
-needs backing up: if you lose it, sign the provider in again.
+If you enabled the AI Coach with the Codex provider, note what neither copy contains:
+`./coach-auth`, where that provider keeps its refreshable sign-in. It is a sibling of `./data`
+precisely so that a live credential does not end up in every backup you are told to make. Nothing
+in `./coach-auth` needs backing up: if you lose it, sign the provider in again. API keys for the
+HTTPS providers (Anthropic, OpenAI, Gemini, a compatible endpoint) are in the database, encrypted
+with `./data/secret` — in the dump, and unreadable without the secret.
 
-API keys for the HTTPS providers (Anthropic, OpenAI, Gemini, a compatible endpoint) are the
-other way round: they are in `./data/coach.json`, encrypted with `./data/secret`, so they *are*
-in this archive — and unreadable without the secret next to them, like everything else in it.
+To read the data without a database, `docker compose exec api node scripts/export-json.mjs --out
+/data/export` writes it out as the JSON files openGym used before PostgreSQL (`db.json`, one
+`state-<uid>.json` per profile, `audit.log`…) into `./data/export`.
 
 ## 7. Notifications
 
@@ -648,7 +708,7 @@ Turn it on per-profile in **Settings → Reminders** (requires a signed-in passk
 HTTPS — see section 3).
 
 No setup needed server-side, and nothing to configure per timezone: VAPID keys are generated on
-first run and saved to `./data/vapid.json`, and each user's browser reports its own timezone
+first run and kept in the database, and each user's browser reports its own timezone
 automatically when they turn the reminder on — it fires at their local time, and follows them if
 they travel, regardless of what timezone the server itself runs in.
 
@@ -717,6 +777,61 @@ docker compose up -d --build
 
 The app shell is versioned (`?v=N`) so clients pick up changes on next load. Your `./data` is
 untouched; the exercise media come with the new image.
+
+The database schema is upgraded on start-up: the API applies what is new and logs
+`database: applied migration …`. It refuses to start against a database migrated by a *newer*
+openGym (run that version, or restore a dump taken before it), so take a `pg_dump` before you
+update.
+
+### Upgrading from the file layout
+
+openGym 1.4 and earlier kept their data in JSON files in `./data` (`db.json`, one
+`state-<uid>.json` per profile, `equipment.json`, `coach.json`, `vapid.json`, `audit.log`). On
+the first start with an empty database, the API imports all of them, reads everything back to
+check it matches, and only then starts serving. The files are not changed, moved or deleted: they
+stay as a snapshot of the instance before the move.
+
+1. Back up `./data` the old way, one last time: `tar czf opengym-before-pg.tar.gz data/`.
+2. `git pull`, then set `POSTGRES_PASSWORD` in `.env` (see [Run it locally](#1-run-it-locally-5-minutes)).
+3. `docker compose pull && docker compose up -d` (or `up -d --build`).
+4. Check the log: `docker compose logs api` should say
+   `legacy import: N account(s), M profile state(s) imported and verified`, and
+   `curl http://localhost:8080/api/health` should answer `"database":true`.
+
+Everyone stays signed in: sessions, passkeys and every profile's id carry over, and so do push
+subscriptions. Phones need no update.
+
+If the import cannot be sure of something, it imports nothing and the API stops with a message
+that says which file and why:
+
+| The API says | What to do |
+|---|---|
+| `cannot import … state-<uid>.json: …` (or another file) | That file is not valid JSON. Restore it from a backup, or move it out of `./data` if it is not worth keeping, and start again. Every unreadable file is listed at once. |
+| `db.json: … and db.json.bak is missing` | `db.json` is damaged and there is no copy of its last save beside it: restore `db.json` from a backup. (With a readable `db.json.bak`, that copy is imported and the activity log says so.) |
+| `files in /data changed after they were imported` | An older openGym ran on these files after the move, and what it wrote is not in the database. Decide which copy is right: to keep the database, start with `LEGACY_IMPORT=ignore` in `.env`; to keep what the old version wrote, empty the database (move `./postgres` aside) and start again to import the files as they are now. |
+| `the database already has N account(s), and /data holds a db.json that was never imported` | `DATABASE_URL` points at a database that is already in use. Point it at an empty one to import the files, or start with `LEGACY_IMPORT=ignore` to use that database and leave the files alone. |
+| `… did not read back the same … : state-<uid>.json: .w` | Something in that file cannot be stored as it is (a number like `1e400`). Fix the value named in the file, or report it with the message. |
+
+`LEGACY_IMPORT=ignore` is noted in the activity log every time it lets the API start past one of
+those refusals. Remove it once the instance is settled.
+
+Data for a profile that `db.json` does not list (a `state-<uid>.json` whose account was removed
+by hand) is kept, under a disabled account named "Imported profile".
+
+### Going back to a version before PostgreSQL
+
+The files the import left in `./data` are the instance as it was on the day of the move — they
+know nothing written since. To go back with everything that is in the database now:
+
+```bash
+docker compose stop api
+docker compose run --rm --no-deps api node scripts/export-json.mjs --out /data/rollback
+cp data/secret data/rollback/ && cp -a data/uploads data/rollback/ 2>/dev/null || true
+```
+
+`./data/rollback` is then a data directory the older version runs on, with the same accounts,
+sessions and revisions: point its `./data` volume there (or swap the folders) and start the older
+images. The export refuses a directory that already holds a `db.json`, so it never overwrites one.
 
 ## Passkeys fail even though `RP_ID` looks right
 
@@ -841,7 +956,7 @@ browser (see section 2).
 | A photo or video will not upload ("refused as too large", or it stops partway) | A proxy in front caps the body or cuts the request off: see [Photos and videos](#photos-and-videos-of-custom-exercises) for the body size and timeouts it needs. |
 | No "Reminders" page in Settings | Requires a signed-in profile and HTTPS (or `localhost`) — guest mode and plain HTTP over LAN can't subscribe. |
 | Day reminder fires at the wrong time | Toggle it off and on in Settings → Reminders so it re-detects your browser's timezone (also happens automatically on every app load — see section 7). |
-| Notifications switch is off although I turned it on | The server no longer holds the subscription (rebuilt `data/db.json`, regenerated `vapid.json`); the app re-registers on the next start, or switch it on again. On iOS, push only works from the Home Screen icon. |
+| Notifications switch is off although I turned it on | The server no longer holds the subscription (a database restored from an older dump, or a new one with new VAPID keys); the app re-registers on the next start, or switch it on again. On iOS, push only works from the Home Screen icon. |
 | Want to reset a stuck login | Delete the cookie in your browser; sessions are just signed cookies. |
 | The app says "Your server no longer accepts this phone" (or "this browser") | The server answered 401. Usual causes: "sign out everywhere" was used, the account was disabled, `data/secret` was lost or replaced when the stack was moved (every session and pairing dies with it), or a proxy with its own login rejects requests that carry `Authorization: Bearer`. Nothing on the device is lost: pair the phone again (browser: Settings → "Pair the mobile app"), or sign in again in the browser, and what the device kept is merged into the account. |
 | The app says the server "answered with something other than openGym (HTTP 200)" | Something other than the API answered `/api/*` with a success page — an auth proxy's sign-in page, or a catch-all route serving `index.html`. Every API answer is JSON; forward `/api/*` to the API unchanged. |

@@ -2337,6 +2337,8 @@ export default {
   'Clear search and filters': 'Aramayı ve filtreleri temizle',
   'Clear the activity log?': 'Etkinlik günlüğü temizlensin mi?',
   'Cleared the activity log': 'Etkinlik günlüğünü temizledi',
+  'Moved the data from files into the database': 'Verileri dosyalardan veritabanına taşıdı',
+  'Started without checking the old data files (LEGACY_IMPORT=ignore)': 'Eski veri dosyaları denetlenmeden başlatıldı (LEGACY_IMPORT=ignore)',
   'Cleared unused photos and videos': 'Kullanılmayan fotoğrafları ve videoları temizledi',
   'Coach test passed ✅': 'Koç testi başarılı ✅',
   'Code revoked': 'Kod iptal edildi',

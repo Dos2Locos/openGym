@@ -82,8 +82,8 @@ answers on instead, and a key only if it wants one.
 - A gateway that demands extra headers gets them under **Extra headers**: one `Name: value`
   per line (e.g. opencode Go's `x-opencode-session`), sent with the list, test and job
   calls. `Authorization` and `Content-Type` are refused there — auth framing always wins.
-- **Use an API key** → paste it. It is encrypted into `./data/coach.json` and is never shown
-  again.
+- **Use an API key** → paste it. It is stored encrypted in the database (the Coach's
+  configuration, with a key derived from `./data/secret`) and is never shown again.
 - **List models** asks the endpoint what it serves and turns the model field into a picker.
   Each provider has a starting default (it is in `api/coach/core/providers.js`, and it is a
   starting point, not a pin — names go stale, the list does not); the compatible endpoint has
@@ -216,8 +216,8 @@ to be. The Coach spends a real provider account, and there are two shapes:
 
 | Mode | Credential | For |
 | --- | --- | --- |
-| **instance** | one account, stored encrypted in `coach.json` | the single-profile instance most people run |
-| **profile** | one account per profile, in its own `coach-auth-<uid>.json` | anything with more than one profile |
+| **instance** | one account, stored encrypted in the Coach's configuration | the single-profile instance most people run |
+| **profile** | one account per profile, in a record of its own (`coach_profile_auth`) | anything with more than one profile |
 
 In instance mode it depends on what kind of credential was pasted:
 
@@ -239,8 +239,8 @@ subscription. It is the same posture the payload allowlist takes.
 them on a self-hoster's behalf; it makes the shape that doesn't need the interpretation
 available, and refuses the shape that does.
 
-A profile credential lives in its own file, `0600`, never in `state-<uid>.json` — profile state
-syncs across devices and travels in the user's JSON export, and a credential that rides along in
+A profile credential is a record of its own, encrypted, never part of the profile's synced
+state — profile state syncs across devices and travels in the user's JSON export, and a credential that rides along in
 a backup is the same class of mistake as a token inside the directory the README tells you to
 archive.
 
@@ -349,8 +349,9 @@ so adding an ordinary `USER` line to the Dockerfile, for unrelated hardening rea
 quietly left the runtime inheriting the server's uid. A control that switches itself off during
 somebody else's refactor is one you find out about late.
 
-The secrets are locked file by file — `secret`, `db.json`, `coach.json` at `0600` — rather than
-by sealing `./data` with a blanket `0700`. The directory is a host bind mount and the container
+The session secret is locked as a file — `secret` at `0600` — rather than by sealing `./data` with
+a blanket `0700`; everything else the Coach stores is in the database, which the Coach's job
+process cannot reach (its environment carries no database credential). The directory is a host bind mount and the container
 runs as root, so sealing it lands on the host as root-owned and unreadable, and anything else
 the owner runs against their own data directory gets `EACCES`.
 
@@ -409,35 +410,35 @@ cannot reach it by inheritance even by accident.
 ## Where a credential lives
 
 Everything a provider owns — its credential, its model, and in instance mode the profile its
-credential bound to — is stored **per provider** in `coach.json`, so switching providers never
-throws a key away. An instance upgraded from an earlier build, where the file held one flat
-credential and one model for whichever provider was selected, has them lifted onto that
-provider the first time the new server reads the file. This is one-way: a downgrade will not
+credential bound to — is stored **per provider** in the Coach's configuration, so switching
+providers never throws a key away. An instance upgraded from an earlier build, where `coach.json`
+held one flat credential and one model for whichever provider was selected, has them lifted onto
+that provider the first time the new server reads it (the file is imported as it was). This is one-way: a downgrade will not
 read the maps back, and costs one paste of the key.
 
 Three shapes, because the providers work differently:
 
-- **The HTTPS providers** hold an API key, encrypted with the instance secret into
-  `coach.json`, and hand it to the request as a header — `x-api-key`, `Authorization: Bearer`
-  or `x-goog-api-key`, never a query parameter, so it stays out of proxy logs and error
-  messages. It is inside `./data`, so it *is* in the documented backup; without `./data/secret`
-  the blob is undecryptable, which is the same protection every other credential there has.
+- **The HTTPS providers** hold an API key, encrypted with the instance secret into the Coach's
+  configuration in the database, and hand it to the request as a header — `x-api-key`,
+  `Authorization: Bearer` or `x-goog-api-key`, never a query parameter, so it stays out of proxy
+  logs and error messages. It *is* in the documented backup (the database dump); without
+  `./data/secret`, which the dump never contains, the blob is undecryptable.
 
 - **Claude** takes its credential on the environment, so nothing is written to disk beyond the
-  encrypted blob in `coach.json` — it reaches the model process as `CLAUDE_CODE_OAUTH_TOKEN` (or
+  encrypted blob in the Coach's configuration — it reaches the model process as `CLAUDE_CODE_OAUTH_TOKEN` (or
   `ANTHROPIC_API_KEY`) and by no other route.
 - **Codex** keeps a refreshable sign-in cache of its own, so it needs somewhere durable to write.
   That is `./coach-auth`, mounted at `/coach-auth`, owned by the `coach` user, mode `0700`.
 
 `./coach-auth` is a **sibling of `./data`, never a folder inside it**, and that placement is the
-whole point. §5 of `docs/SELF_HOSTING.md` tells owners to back up with `tar czf … data/`.
+whole point. §6 of `docs/SELF_HOSTING.md` tells owners to back up `./data` with `tar czf … data/`.
 Anything under `./data` is therefore in every backup archive people are instructed to produce —
 and unlike workout history, a refresh token keeps working after that archive is copied to a
 laptop or a cloud drive. Keeping the cache outside `./data` is what lets the backup instructions
 stay true about what they capture.
 
-Per-profile credentials follow the same rule for the same reason: they live in
-`coach-auth-<uid>.json` at mode `0600`, never in the synced state blob, so they cannot ride along
+Per-profile credentials follow the same rule for the same reason: they are a record of their own
+in the database, encrypted, never in the synced state blob, so they cannot ride along
 in a device sync or in a user's own JSON export.
 
 ## On the phone

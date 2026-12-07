@@ -60,6 +60,11 @@ const LABELS = {
   'admin.invite.create': () => t('Created an invite code'),
   'admin.invite.revoke': () => t('Revoked an invite code'),
   'admin.audit.clear': () => t('Cleared the activity log'),
+  // The server's own moves (api/db/legacy-import.js): its data brought over from the JSON files of
+  // an instance from before PostgreSQL, and a start that LEGACY_IMPORT=ignore let past a refusal.
+  // `msg` says what was imported or what was ignored.
+  'admin.data.import': () => t('Moved the data from files into the database'),
+  'admin.data.import-ignored': () => t('Started without checking the old data files (LEGACY_IMPORT=ignore)'),
   // Equipment types the instance adds (api/equipment.js); `msg` is the type's name, or for needs
   // the exercise id and the types it now needs.
   'admin.equipment.create': () => t('Added an equipment type'),

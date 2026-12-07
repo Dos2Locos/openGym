@@ -26,12 +26,15 @@ buildNpmPackage rec {
     runHook preInstall
     mkdir -p $out/lib/opengym-api
     cp -r node_modules $out/lib/opengym-api/
-    cp -r coach $out/lib/opengym-api/
-    # Every top-level module server.js imports: server.js, password.js, passkeys-store.js,
-    # rate-limit.js, media.js, device-link.js, push-messages.js, verify-error.js. Copy the
-    # glob rather than an explicit list — a hand-kept list silently ships an incomplete tree
+    # What api/Dockerfile copies, for the same reason (api/test/dockerfile-copy.test.js walks the
+    # imports): every top-level module, and the directories server.js reaches into. Globs and
+    # whole directories rather than a list — a hand-kept list silently ships an incomplete tree
     # and the failure only shows up as ERR_MODULE_NOT_FOUND in the systemd journal.
     cp ./*.js $out/lib/opengym-api/
+    cp -r coach modules db $out/lib/opengym-api/
+    # The way back to the file layout (docs/SELF_HOSTING.md): node scripts/export-json.mjs.
+    mkdir -p $out/lib/opengym-api/scripts
+    cp scripts/export-json.mjs $out/lib/opengym-api/scripts/
 
     mkdir -p $out/bin
     makeWrapper ${nodejs_22}/bin/node $out/bin/opengym-api \

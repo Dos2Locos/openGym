@@ -1,157 +1,149 @@
-/* opengym-mcp state — reads ./data/state-<uid>.json + db.json (read-only). Cached with an
-   fs.watch + mtime fallback so a session the api server just wrote is visible on the next
-   tool call without a restart. */
-import fs from 'node:fs'
-import path from 'node:path'
+/* opengym-mcp state — reads one profile's document and account from the openGym database
+   (read-only). The api server writes athlete_state on every sync; refresh() asks for the revision
+   before each tool call and reads the document again only when it moved, so a session the app
+   just synced is visible on the next call without a restart.
 
-const DATA_DIR = process.env.OPENGYM_DATA || path.join(process.cwd(), 'data')
+   Every query runs in a READ ONLY transaction on a connection opened with
+   default_transaction_read_only=on: nothing here can change a row, whatever role the URL names.
+   A role that can only SELECT users and athlete_state is all it needs (mcp/README.md). */
+import pg from 'pg'
 
-// null = no state file (brand-new account); undefined = not yet loaded.
+const DATABASE_URL = process.env.OPENGYM_DATABASE_URL || ''
+
+// null = no state yet (brand-new account); undefined = not yet loaded.
 let _state = undefined
-let _db = undefined
+let _rev = null          // { rev, wid } of the document held in _state
+let _user = null
 let _uid = null
-let _watcher = null
-let _loadedMtime = 0    // mtimeMs we last read at — used to catch watcher omissions
+let _client = null
 
-// null means one thing only: the file is not there (an account that never synced from a device).
-// Every other failure — no permission on the mount, a truncated or corrupt file — is a real fault,
-// and reporting it as "no synced state yet, sign in from a device" sends the operator to fix the
-// wrong thing while the data sits there unreadable.
-function readJsonOrNull(file) {
-  let raw
+// Where the database is, for a message: host, port and database, never the user or the password.
+function target() {
   try {
-    raw = fs.readFileSync(file, 'utf8')
-  } catch (e) {
-    if (e.code === 'ENOENT') return null
-    // Node's own message repeats the path it was given, and that is the server's absolute path:
-    // the basename identifies the file just as well.
-    const base = path.basename(file)
-    const err = new Error(`cannot read ${base}: ${e.code || e.name} — ${String(e.message).replaceAll(file, base)}`)
-    err.code = 'EIO'
-    throw err
+    const u = new URL(DATABASE_URL)
+    return `${u.searchParams.get('host') || u.hostname || 'localhost'}:${u.port || 5432}${u.pathname}`
+  } catch { return '(an OPENGYM_DATABASE_URL that does not parse)' }
+}
+
+function fault(message, code = 'EIO') {
+  const err = new Error(message)
+  err.code = code
+  return err
+}
+
+async function client() {
+  if (_client) return _client
+  if (!DATABASE_URL) {
+    throw fault(process.env.OPENGYM_DATA
+      ? 'OPENGYM_DATA is no longer read: openGym keeps its data in PostgreSQL now. Set OPENGYM_DATABASE_URL to the instance\'s database (see mcp/README.md).'
+      : 'OPENGYM_DATABASE_URL is not set — point it at the openGym database (see mcp/README.md)', 'EINVAL')
   }
+  const c = new pg.Client({ connectionString: DATABASE_URL, options: '-c default_transaction_read_only=on' })
+  // A connection that drops is forgotten, and the next call opens a new one.
+  c.on('error', () => { if (_client === c) _client = null })
+  try { await c.connect() } catch (e) {
+    throw fault(`cannot reach the openGym database at ${target()}: ${e.code || e.name}`)
+  }
+  _client = c
+  return c
+}
+
+async function readOnly(fn) {
+  const c = await client()
   try {
-    return JSON.parse(raw)
+    await c.query('BEGIN READ ONLY')
+    const out = await fn(c)
+    await c.query('COMMIT')
+    return out
   } catch (e) {
-    const err = new Error(`${path.basename(file)} is not valid JSON: ${e.message}`)
-    err.code = 'EIO'
-    throw err
+    await c.query('ROLLBACK').catch(() => {})
+    if (e.code === 'EINVAL' || e.code === 'EIO') throw e
+    throw fault(`reading the openGym database failed: ${e.message}`)
   }
 }
 
-function reloadDb() { _db = readJsonOrNull(path.join(DATA_DIR, 'db.json')) || { users: [], creds: [], subs: [], invites: [] } }
-
-function stateFile(uid) {
-  return path.join(DATA_DIR, 'state-' + uid.replace(/[^a-zA-Z0-9_-]/g, '') + '.json')
-}
-
-// Pick the uid: OPENGYM_UID env, else the only state-* file, else the only user in db.json.
-// Throws listing the options if ambiguous. The sanitiser on stateFile() keeps a sneaky
-// '..' in OPENGYM_UID harmless.
-function resolveUid() {
+// Pick the uid: OPENGYM_UID, else the instance's only user. Throws, listing nothing, if ambiguous.
+async function resolveUid(c) {
   const envUid = (process.env.OPENGYM_UID || '').trim()
   if (envUid) {
-    if (!/^[a-zA-Z0-9_-]+$/.test(envUid)) throw new Error(`OPENGYM_UID contains characters that aren't safe in a filename: ${JSON.stringify(envUid)}`)
+    if (!/^[a-zA-Z0-9_-]+$/.test(envUid)) throw fault(`OPENGYM_UID is not a profile id: ${JSON.stringify(envUid.slice(0, 64))}`, 'EINVAL')
+    const { rowCount } = await c.query('SELECT 1 FROM users WHERE id = $1', [envUid])
+    if (!rowCount) {
+      console.error(`[opengym-mcp] no profile ${envUid} in the openGym database at ${target()}`)
+      throw fault('OPENGYM_UID names no profile on this instance — check the id (the server\'s stderr says which one it looked for)', 'EINVAL')
+    }
     return envUid
   }
-  const files = fs.readdirSync(DATA_DIR)
-    .filter(f => /^state-[a-zA-Z0-9_-]+\.json$/.test(f))
-    .map(f => f.replace(/^state-/, '').replace(/\.json$/, ''))
-  if (files.length === 1) return files[0]
-  if (files.length === 0) {
-    reloadDb()
-    if (_db.users.length === 1) return _db.users[0].id
-    if (_db.users.length === 0) throw new Error(`no openGym users found in ${path.join(DATA_DIR, 'db.json')} — sign in at least once on a device`)
-    // Multiple users in db.json but no state file yet — hit when accounts exist but none has
-    // signed in on a device.
-    throw ambiguousUid(_db.users.map(u => u.id))
-  }
-  throw ambiguousUid(files)
+  const { rows } = await c.query('SELECT id FROM users ORDER BY seq')
+  if (rows.length === 1) return rows[0].id
+  if (rows.length === 0) throw fault('no openGym users found in the database — sign in at least once on a device', 'EINVAL')
+  throw ambiguousUid(rows.map(r => r.id))
 }
 
 // "Which profile?" is a config question for the operator, and this message travels as a tool
 // result: into the model's context and into whatever transcript it lands in. Every account id on
-// the box, plus the server's absolute paths, has no business there. The count and the setting to
-// change are what the model can act on; the ids and the path go to the server log on stderr,
-// where the operator is already reading the startup line.
+// the box has no business there. The count and the setting to change are what the model can act
+// on; the ids go to the server log on stderr, where the operator is already reading the startup line.
 function ambiguousUid(ids) {
-  console.error(`[opengym-mcp] ${ids.length} openGym profiles in ${DATA_DIR}: ${ids.join(', ')} — set OPENGYM_UID to one of them`)
-  const err = new Error(`this openGym data directory holds ${ids.length} profiles — set OPENGYM_UID to the one this server should read (the ids are on the server's stderr, and in db.json under "users"[].id)`)
-  err.code = 'EINVAL'
-  return err
+  console.error(`[opengym-mcp] ${ids.length} openGym profiles at ${target()}: ${ids.join(', ')} — set OPENGYM_UID to one of them`)
+  return fault(`this openGym instance holds ${ids.length} profiles — set OPENGYM_UID to the one this server should read (the ids are on the server's stderr)`, 'EINVAL')
 }
 
-// Idempotent. Picks the uid, loads db.json, attaches the watcher, primes state.
-export function init() {
+// Idempotent. Connects, picks the uid and loads the account.
+export async function init() {
   if (_uid !== null) return
-  if (!fs.existsSync(DATA_DIR)) throw new Error(`OPENGYM_DATA dir does not exist: ${DATA_DIR}`)
-  _uid = resolveUid()
-  reloadDb()
-  const file = stateFile(_uid)
-  if (fs.existsSync(file)) {
-    _state = readJsonOrNull(file)
-    if (_state) _state = Object.assign({}, defaultsShape(), _state)
-    try { _loadedMtime = fs.statSync(file).mtimeMs } catch {}
-  }
-  if (_watcher) _watcher.close()
-  // fs.watch is best-effort: the api server's atomic write at PUT /api/data is the source of
-  // truth, and a stale read just gets corrected on the next change or the next tool call.
-  try {
-    _watcher = fs.watch(file, () => {
-      // On change, simply clear the cache — the next getState() will re-read. Avoids reading
-      // twice if the watcher fires multiple events for one atomic-write (rename + create).
-      _state = undefined
-      _loadedMtime = 0
-    })
-    // Unref'd, or the watcher alone holds the event loop open and the process outlives the
-    // client that spawned it — "exits when the LLM client disconnects" stops being true the
-    // moment there is a state file to watch. Most clients kill the child anyway, but one that
-    // merely closes the pipe would leak a process per session. Watching is unaffected: the
-    // stdio transport is what keeps the loop alive while a client is actually attached.
-    _watcher.unref()
-  } catch { /* fs.watch unsupported on this platform; tools will re-read on mtime change */ }
+  await readOnly(async c => {
+    const uid = await resolveUid(c)
+    const { rows } = await c.query('SELECT doc FROM users WHERE id = $1', [uid])
+    _user = rows[0]?.doc || null
+    _uid = uid
+  })
 }
 
-// Returns the state object, or null for a fresh account that never signed in on a device.
+/** Brings the cached document up to the last synced revision. Called before every tool call. */
+export async function refresh() {
+  await init()
+  if (_uid === 'test-uid') return    // seeded by a test
+  await readOnly(async c => {
+    const head = (await c.query('SELECT rev, wid FROM athlete_state WHERE user_id = $1', [_uid])).rows[0]
+    if (!head) { _state = null; _rev = null; return }
+    if (_state !== undefined && _rev && _rev.rev === head.rev && _rev.wid === head.wid) return
+    const { rows } = await c.query('SELECT doc, rev, wid FROM athlete_state WHERE user_id = $1', [_uid])
+    if (!rows.length) { _state = null; _rev = null; return }
+    // Same shape the frontend builds on pullState — defaults merged with stored state so any
+    // field the app added since the snapshot was last saved shows up undefined-safe.
+    _state = Object.assign({}, defaultsShape(), rows[0].doc)
+    _rev = { rev: rows[0].rev, wid: rows[0].wid }
+  })
+}
+
+// The state object as of the last refresh(), or null for an account that never synced.
 export function getState() {
-  init()
-  const file = stateFile(_uid)
-  // Re-read if the file's mtime changed since our last load — covers watcher omissions and
-  // platforms with no fs.watch.
-  let mtime
-  try { mtime = fs.statSync(file).mtimeMs } catch {
-    return _state === undefined ? null : _state
-  }
-  if (_state === undefined || mtime !== _loadedMtime) {
-    const fresh = readJsonOrNull(file)
-    if (fresh) {
-      // Same shape the frontend builds on pullState — defaults merged with stored state so any
-      // field the app added since the snapshot was last saved shows up undefined-safe.
-      _state = Object.assign({}, defaultsShape(), fresh)
-      _loadedMtime = mtime
-    } else if (_state === undefined) {
-      _state = null  // no state file at all — never signed in on a device
-    }
-  }
+  if (_state === undefined) throw fault('state not loaded yet — refresh() first')
   return _state
 }
 
 // Returns the user record (id + name). No passkey material, no VAPID keys, no push subs.
 export function getUser() {
-  init()
-  const u = _db.users.find(x => x.id === _uid) || { id: _uid, name: 'Profile', created: null }
+  if (_uid === null) throw fault('not initialised — init() first')
+  const u = _user || { id: _uid, name: 'Profile', created: null }
   return { id: u.id, name: u.name, created: u.created || null }
 }
 
-export const dataDir = () => DATA_DIR
+/** Closes the connection (tests; the stdio process just exits). */
+export async function close() {
+  if (_client) { const c = _client; _client = null; await c.end().catch(() => {}) }
+}
 
-// Test-only: work against a passed-in state, not the disk.
+// Test-only: runs `sql` the way every read here runs, to show what a write meets.
+export const _readOnlyForTests = sql => readOnly(c => c.query(sql))
+
+// Test-only: work against a passed-in state, not the database.
 export function _seedStateForTests(state) {
   _uid = 'test-uid'
-  _db = { users: [{ id: _uid, name: 'Test', created: '2026-07-26T00:00:00.000Z' }], creds: [], subs: [], invites: [] }
+  _user = { id: _uid, name: 'Test', created: '2026-07-26T00:00:00.000Z' }
   _state = state
-  _loadedMtime = Number.MAX_SAFE_INTEGER   // never re-read from disk in a test
-  if (_watcher) { _watcher.close(); _watcher = null }
+  _rev = null
 }
 
 function defaultsShape() {

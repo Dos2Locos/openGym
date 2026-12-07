@@ -61,3 +61,17 @@ Create the name of the service account to use
 {{- default "default" .Values.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Whether the chart runs its own PostgreSQL: on unless switched off or a database of your own is named.
+*/}}
+{{- define "helm.bundledDatabase" -}}
+{{- if and .Values.postgresql.enabled (not .Values.database.url) (not .Values.database.existingSecret) }}true{{- end }}
+{{- end }}
+
+{{/*
+The Secret that holds the bundled PostgreSQL's password.
+*/}}
+{{- define "helm.postgresqlSecret" -}}
+{{- .Values.postgresql.auth.existingSecret | default (printf "%s-postgresql" (include "helm.fullname" .)) }}
+{{- end }}

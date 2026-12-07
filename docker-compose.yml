@@ -1,6 +1,25 @@
 name: opengym
 
 services:
+  # PostgreSQL 17: accounts, passkeys, every profile's training data, the activity log. Its files
+  # live in ./postgres, a sibling of ./data on purpose — a running database is not backed up by
+  # copying its directory; `pg_dump` is how (docs/SELF_HOSTING.md, "Backups").
+  # POSTGRES_PASSWORD in .env is the one setting it needs; nothing outside this stack reaches it.
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=opengym
+      - POSTGRES_DB=opengym
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env (see .env.example)}
+    volumes:
+      - ./postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U opengym -d opengym"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
   # Passkey auth + per-user data (Node, no framework).
   # image: prebuilt (docker compose pull). build: from source (docker compose up --build).
   api:
@@ -15,7 +34,13 @@ services:
       target: ${API_TARGET:-default}
     restart: unless-stopped
     env_file: .env
+    depends_on:
+      db:
+        condition: service_healthy
     environment:
+      # Built from POSTGRES_PASSWORD, so .env has one secret to set rather than two to keep in
+      # step. A DATABASE_URL of your own in .env (an external PostgreSQL) is not overridden.
+      - DATABASE_URL=${DATABASE_URL:-postgres://opengym:${POSTGRES_PASSWORD}@db:5432/opengym}
       # The port the API listens on. web proxies to this same value, so the two
       # cannot drift — change it in .env and both follow.
       - PORT=${PORT:-3000}
@@ -25,8 +50,10 @@ services:
       # requests by those headers instead of lumping everyone in as "the web container".
       - TRUST_PROXY=${TRUST_PROXY:-1}
     volumes:
-      - ./data:/data         # users, passkeys, per-user state, session secret — BACK THIS UP
-                             # (and uploads/: the photos and videos of custom exercises)
+      - ./data:/data         # the session secret and uploads/ (photos and videos of custom
+                             # exercises) — BACK THIS UP, with a pg_dump of the database.
+                             # An instance from before PostgreSQL also has its old files here:
+                             # imported once on the first start, then left as they were.
       # Provider credential cache (Codex). A sibling of ./data on purpose: the documented backup
       # is `tar czf … data/`, and a live refresh token must not end up inside it. Nothing here
       # needs backing up — if you lose it, sign the provider in again.

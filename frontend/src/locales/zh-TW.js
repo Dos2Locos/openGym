@@ -2330,6 +2330,8 @@ export default {
   'Clear search and filters': '清除搜尋與篩選',
   'Clear the activity log?': '確定清除活動紀錄？',
   'Cleared the activity log': '清除了活動紀錄',
+  'Moved the data from files into the database': '已將資料從檔案移至資料庫',
+  'Started without checking the old data files (LEGACY_IMPORT=ignore)': '未檢查舊的資料檔案就啟動了（LEGACY_IMPORT=ignore）',
   'Cleared unused photos and videos': '清理了未使用的照片與影片',
   'Coach test passed ✅': 'AI 教練測試通過 ✅',
   'Code revoked': '代碼已撤銷',
