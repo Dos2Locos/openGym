@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { hashPassword } from '../password.js';
 import { hashLinkCode } from '../device-link.js';
 import { MAX_PASSKEYS } from '../passkeys-store.js';
-import { boundPort } from './helpers.mjs';
+import { boundPort, withAge14 } from './helpers.mjs';
 
 const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SECRET = crypto.randomBytes(32).toString('hex');
@@ -99,6 +99,7 @@ async function startServer(t, { env = {}, users = [], creds = [], deviceLinks } 
   t.after(() => { child.kill('SIGKILL'); fs.rmSync(dataDir, { recursive: true, force: true }); });
   h.api = `http://127.0.0.1:${await boundPort(child, () => h.log)}`;
   h.req = async (method, p, { body, cookie, ip = '198.51.100.1', headers = {} } = {}) => {
+    body = withAge14(p, body);
     const r = await fetch(`${h.api}${p}`, {
       method,
       headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin', 'X-Forwarded-For': ip, ...(cookie ? { Cookie: cookie } : {}), ...headers },
@@ -500,7 +501,7 @@ test('a device link: made with proof, kept only as a hash, redeemed once by a ne
     body: { code, cid: opt.body.cid, credential: phone.attestation(opt.body.options.challenge), name: 'Phone' }, ip: '198.51.100.41'
   });
   assert.equal(done.status, 200, JSON.stringify(done.body));
-  assert.deepEqual(done.body.user, { id: 'u1', name: 'Ana', admin: false });
+  assert.deepEqual(done.body.user, { id: 'u1', name: 'Ana', admin: false, professional: false });
   assert.ok(done.cookie);
   assert.equal((await h.req('GET', '/api/me', { cookie: done.cookie })).body.user.id, 'u1');
   const row = (await h.db()).creds.find(c => c.id === phone.id);

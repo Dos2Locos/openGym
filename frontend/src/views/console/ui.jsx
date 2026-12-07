@@ -87,3 +87,27 @@ export function DataTable({ columns, rows, rowKey, onRowClick, rowLabel, sort, o
 /** A figure with its label, for the overview. */
 export const Stat = ({ label, value, tone }) =>
   <div className="con-stat"><div className="con-stat-l">{label}</div><div className={'con-stat-v' + (tone ? ' ' + tone : '')}>{value}</div></div>
+
+/**
+ * Tabs for a page with several views of one thing (a professional, an athlete): a tablist whose
+ * buttons carry their own count, with the arrow keys moving between them. The caller renders the
+ * panel for `value` under it and labels it with `tabPanelProps(id)`.
+ */
+export function Tabs({ tabs, value, onChange, label }) {
+  const move = (e, i) => {
+    const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+    if (!d) return
+    e.preventDefault()
+    const next = tabs[(i + d + tabs.length) % tabs.length]
+    onChange(next.id)
+    document.getElementById('con-tab-' + next.id)?.focus()
+  }
+  return <div className="con-tabs" role="tablist" aria-label={label}>
+    {tabs.map((tab, i) => <button key={tab.id} id={'con-tab-' + tab.id} role="tab" aria-selected={value === tab.id}
+      aria-controls={'con-panel-' + tab.id} tabIndex={value === tab.id ? 0 : -1}
+      className={'con-tab' + (value === tab.id ? ' on' : '')} onClick={() => onChange(tab.id)} onKeyDown={e => move(e, i)}>
+      {tab.label}{tab.count != null && <span className="con-tab-n">{tab.count}</span>}
+    </button>)}
+  </div>
+}
+export const tabPanelProps = id => ({ role: 'tabpanel', id: 'con-panel-' + id, 'aria-labelledby': 'con-tab-' + id })

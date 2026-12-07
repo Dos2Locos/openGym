@@ -15,13 +15,15 @@ import { useUI } from '../store/useUI.js'
 import { t } from '../lib/i18n.js'
 import { DAYN } from '../lib/format.js'
 import { EXDB } from '../lib/exercises.js'
-import { emptyCoach, coachAvailable, hasConsent, CONSENT_VERSION, CATEGORY_TEXT, appendChat } from '../lib/coach.js'
+import { emptyCoach, coachAvailable, hasConsent, hasHealthConsent, giveHealthConsent, CONSENT_VERSION, CATEGORY_TEXT, appendChat } from '../lib/coach.js'
 import { requestPlan, disclosure, JOB_ERRORS } from '../lib/coach-api.js'
 import { DEMO } from '../lib/demo.js'
 import { MOBILE } from '../lib/mobile.js'
 import { activeProfile } from '../lib/equipment.js'
 import Icon from '../components/Icon.jsx'
 import { Button, TextArea } from '../components/ui.jsx'
+import Declaration from '../components/Declaration.jsx'
+import { api } from '../lib/api.js'
 import '../coach.css'
 
 // Each choice's text returns [title, detail] in the current language, through literal t() calls
@@ -68,7 +70,14 @@ export default function CoachIntake() {
   // changed and CONSENT_VERSION moved) reads the new terms and goes back to the Coach. Without
   // this the redirect from the chat replayed all seven questions and ended in a new plan request.
   const [reconsentOnly] = useState(() => !editing && !hasConsent(S) && !!S.coach?.profile)
-  const STEPS = reconsentOnly ? ['consent'] : [...(needConsent ? ['consent'] : []), 'goal', 'experience', 'days', 'length', 'equipment', 'limits', 'extras']
+  // Health data has its own consent, asked on its own screen (X1): after the general one, and by
+  // itself when the person already uses the Coach and only lacks this (`?health=1`, from the Coach
+  // screen). Asking is not insisting: "Not now" goes on, and the Coach works without it.
+  const healthOnly = params.get('health') === '1' && hasConsent(S)
+  const [needHealth] = useState(() => !editing && (needConsent || reconsentOnly) && !hasHealthConsent(S))
+  const STEPS = healthOnly ? ['health']
+    : reconsentOnly ? ['consent', ...(needHealth ? ['health'] : [])]
+    : [...(needConsent ? ['consent'] : []), ...(needHealth ? ['health'] : []), 'goal', 'experience', 'days', 'length', 'equipment', 'limits', 'extras']
   const [step, setStep] = useState(0)
   const [busy, setBusy] = useState(false)
   const [p, setP] = useState(() => ({
@@ -90,10 +99,22 @@ export default function CoachIntake() {
   const back = () => (step ? setStep(step - 1) : nav(editing ? '/coach' : '/plan'))
 
   const agree = () => {
-    update(s => { s.coach = { ...(s.coach || emptyCoach()), consent: { agreedAt: new Date().toISOString(), version: CONSENT_VERSION } } })
-    if (reconsentOnly) nav('/coach', { replace: true })
+    // A health consent already given is its own and survives the general one being renewed.
+    update(s => { s.coach = { ...(s.coach || emptyCoach()), consent: { ...(s.coach?.consent?.health ? { health: s.coach.consent.health } : {}), agreedAt: new Date().toISOString(), version: CONSENT_VERSION } } })
+    if (reconsentOnly && !needHealth) nav('/coach', { replace: true })
     else setStep(step + 1)
   }
+  // Where the health screen leaves to: back to the Coach when it was reached from there or by
+  // renewing the consent of someone who already has a profile; on to the questions otherwise.
+  const afterHealth = () => (healthOnly || reconsentOnly ? nav('/coach', { replace: true }) : setStep(step + 1))
+  const allowHealth = async declared => {
+    // The declaration of being of age is the account's (the server decides with it), so it goes
+    // there first; a phone with no account keeps it in the consent itself.
+    if (declared && !localOnly) await api('/api/me/adult', { method: 'POST', body: JSON.stringify({ adult: true }) })
+    update(s => { giveHealthConsent(s) })
+    afterHealth()
+  }
+  const localOnly = MOBILE && coachMode === 'byok'
 
   const finish = async () => {
     // `??`, not `||`: only a missing answer takes the default. Nought is an answer, and the clamp
@@ -126,13 +147,13 @@ export default function CoachIntake() {
     equipment: p.equipment.includes(e) ? p.equipment.filter(x => x !== e) : [...p.equipment, e]
   })
 
-  const dots = STEPS.filter(s => s !== 'consent')
+  const dots = STEPS.filter(s => s !== 'consent' && s !== 'health')
   const dotIndex = dots.indexOf(key)
 
   return <div className="narrow ob">
     <div className="ob-top">
       <button className="iconbtn" onClick={back} aria-label={t('Back')}><Icon name="chevronLeft" /></button>
-      {key !== 'consent' && <div className="ob-dots">
+      {key !== 'consent' && key !== 'health' && <div className="ob-dots">
         {dots.map((s, i) => <span key={s} className={'ob-dot' + (i === dotIndex ? ' on' : i < dotIndex ? ' done' : '')} />)}
       </div>}
       {optional && !last ? <button className="ob-skip" onClick={next}>{t('Skip')}</button> : <span style={{ width: 36 }} />}
@@ -140,6 +161,7 @@ export default function CoachIntake() {
 
     <div className="ob-body">
       {key === 'consent' && <Consent onAgree={agree} onDecline={() => nav('/plan')} />}
+      {key === 'health' && <HealthConsent onAllow={allowHealth} onSkip={afterHealth} />}
 
       {key === 'goal' && <>
         <div className="ob-eyebrow">{t('Your goal')}</div>
@@ -228,7 +250,7 @@ export default function CoachIntake() {
       </>}
     </div>
 
-    {key !== 'consent' && <div className="ob-foot">
+    {key !== 'consent' && key !== 'health' && <div className="ob-foot">
       <Button variant="primary" style={{ flex: 1 }} disabled={!canNext || busy} icon={last ? 'sparkles' : undefined} onClick={next}>
         {last ? (editing ? t('Save') : t('Build my plan')) : t('Continue')}
       </Button>
@@ -267,12 +289,63 @@ function Consent({ onAgree, onDecline }) {
     </div>
     <div className="ob-fine">
       <div>{who}</div>
+      <div>{providerLine(info, config)}</div>
       <div>{t('Your name, your sign-in details and everything else about your account stay here. Other people’s data is never included.')}</div>
+      <div>{t('What you type freely (session notes, messages, the notes in your profile) is sent as you write it, and it can contain health data. If you do not allow health data, leave it out.')}</div>
       <div style={{ color: 'var(--yellow)' }}>{t('The Coach is not a doctor or a physiotherapist. If something hurts, ask a professional.')}</div>
     </div>
     <div className="ob-foot" style={{ flexDirection: 'column' }}>
       <Button variant="primary" onClick={onAgree}>{t('I understand, let’s go')}</Button>
       <Button onClick={onDecline}>{t('Not now')}</Button>
+    </div>
+  </>
+}
+
+/* Who gets the data, and where the person running this instance says that is. A declaration by
+   the admin (or nothing), not something the app can check: without it the notice says so. */
+export function providerLine(info, config) {
+  const name = info?.providerLabel || config?.coach?.providerLabel || t('the configured AI provider')
+  return info?.region === 'eee'
+    ? t('{0} handles this data inside the European Economic Area, as declared by whoever runs this instance.', name)
+    : t('{0} may handle this data outside the European Economic Area: nobody has declared otherwise.', name)
+}
+
+/* The health consent (X1): its own screen, its own words, nothing ticked beforehand. Allowing is
+   the explicit gesture; the one tick is the declaration of being of age, asked only when the
+   account never made it. Skipping goes on, and the Coach works without health data. */
+function HealthConsent({ onAllow, onSkip }) {
+  const config = useStore(s => s.config)
+  const [info, setInfo] = useState(null)
+  const [ofAge, setOfAge] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+  useEffect(() => { disclosure().then(setInfo).catch(() => {}) }, [])
+  // Known only once the disclosure has answered; until then the tick is asked, which is the safe side.
+  const declared = !!info?.adult
+  const allow = async () => {
+    setBusy(true); setErr('')
+    try { await onAllow(!declared) }
+    catch (e) { setErr(e?.message || t('Could not save')); setBusy(false) }
+  }
+  return <>
+    <div className="ob-eyebrow">{t('Health data')}</div>
+    <h1 className="ob-h">{t('Share health data with the Coach?')}</h1>
+    <p className="ob-p">{t('Health data is especially sensitive, so it has its own permission. Without it the Coach still works, but its plans cannot take into account what you say you cannot do.')}</p>
+    <div className="ob-sub" style={{ marginTop: 0 }}>{t('What would be sent')}</div>
+    <div className="ob-consent">
+      <div className="ob-consent-row"><Icon name="check" /><div><b>{t('Your limitations and injuries')}</b><span>{t('What you write under “Anything to work around?” in your answers.')}</span></div></div>
+    </div>
+    <div className="ob-fine">
+      <div>{providerLine(info, config)}</div>
+      <div>{t('You can take it back whenever you like from the Coach menu. From the next request on, no health data is sent.')}</div>
+      <div>{t('What you type freely (session notes, messages, the notes in your profile) is sent as you write it, and it can contain health data. If you do not allow health data, leave it out.')}</div>
+      <div style={{ color: 'var(--yellow)' }}>{t('The Coach does not prescribe rehabilitation. If something hurts, ask a health professional.')}</div>
+    </div>
+    {!declared && <Declaration checked={ofAge} onChange={setOfAge} hint={t('Asked once. Only that you said so is kept, never your date of birth.')}>{t('I declare that I am of legal age')}</Declaration>}
+    {err && <div role="alert" style={{ color: 'var(--red)', margin: '8px 0' }}>{err}</div>}
+    <div className="ob-foot" style={{ flexDirection: 'column' }}>
+      <Button variant="primary" disabled={busy || (!declared && !ofAge)} onClick={allow}>{t('Allow health data')}</Button>
+      <Button onClick={onSkip}>{t('Not now')}</Button>
     </div>
   </>
 }

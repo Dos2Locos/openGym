@@ -94,6 +94,11 @@
 .chat-hdr h1{font-size:20px;font-weight:700;letter-spacing:-.02em;margin:0;line-height:1.1}
 .chat-hdr .chat-st{font-size:13px;color:var(--label-2);margin-top:2px}
 .chat-hdr .chat-st.live{color:var(--acc)}
+/* The Coach says it is an AI, always in view (EU AI Act, art. 50) */
+.chat-ai{font-size:12px;color:var(--label-2);padding:6px 16px;text-align:center;border-bottom:1px solid var(--sep,rgba(128,128,128,.2))}
+.chat-ai b{color:var(--label);font-weight:600}
+.chat-health{margin:10px 16px;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--yellow) 14%,transparent);font-size:13px;line-height:1.45}
+.chat-health .btn{margin-top:8px}
 .chat-hdr .grow{flex:1;min-width:0}
 .msgs{display:flex;flex-direction:column;gap:10px}
 .msg{display:flex;flex-direction:column;max-width:88%;animation:msg-in var(--med) var(--ease)}

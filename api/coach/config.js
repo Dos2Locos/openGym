@@ -184,6 +184,10 @@ export function reset() { cache = null; keyCache = null; }
    The only way the rest of the code reads the per-provider maps, so the shape stays here. */
 export const authFor = (cfg = load(), p = cfg.provider) => (cfg.auth && cfg.auth[p]) || null;
 export const modelFor = (cfg = load(), p = cfg.provider) => (cfg.models && cfg.models[p]) || (PROVIDERS[p] && PROVIDERS[p].defaultModel) || null;
+// Where the admin declares the provider processes the data (X1, design.md D9): `eee` is the
+// European Economic Area. Absent means not declared, which the consent notice says plainly.
+export const REGIONS = ['eee'];
+export const regionFor = (cfg = load(), p = cfg.provider) => { const r = ((cfg.providerOptions && cfg.providerOptions[p]) || {}).region; return REGIONS.includes(r) ? r : null; };
 export const optionsFor = (cfg = load(), p = cfg.provider) => (cfg.providerOptions && cfg.providerOptions[p]) || {};
 export const boundUidFor = (cfg = load(), p = cfg.provider) => (cfg.boundUid && cfg.boundUid[p]) || null;
 export function saveAuth(provider, auth) {

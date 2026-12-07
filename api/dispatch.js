@@ -21,6 +21,30 @@ export function mergeRoutes(modules) {
   return routes;
 }
 
+// The templated keys of a route table, compiled once per table. `{name}` is one non-empty path
+// segment, percent-decoded; a segment that does not decode matches nothing.
+const templates = new WeakMap();
+function matchTemplate(routes, method, pathname) {
+  let list = templates.get(routes);
+  if (!list) {
+    list = Object.keys(routes).filter(k => k.includes('{') && !k.endsWith(' /api/media/{hash}')).map(key => {
+      const [m, tpl] = key.split(' ');
+      const names = [];
+      const re = new RegExp('^' + tpl.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, (_, n) => { names.push(n); return '([^/]+)'; }) + '$');
+      return { key, m, re, names };
+    });
+    templates.set(routes, list);
+  }
+  for (const { key, m, re, names } of list) {
+    if (m !== method) continue;
+    const x = re.exec(pathname);
+    if (!x) continue;
+    try { return { key, params: Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(x[i + 1])])) }; }
+    catch { return null; }
+  }
+  return null;
+}
+
 // An answer goes out once the activity-log events of its request are written (modules/audit.js):
 // the old log was a synchronous append made before the route answered, and whoever reads the log
 // right after an answer still finds the event in it. A database that is slow to take them holds
@@ -60,7 +84,7 @@ export function createServer(routes) {
       const pna = String(req.headers['access-control-request-private-network'] || '').toLowerCase() === 'true'
         && APP_ORIGINS.has(origin);
       res.writeHead(204, {
-        'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
+        'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
         // The CF-Access-* pair: a phone's Cloudflare Access service token (frontend lib/cf-access.js),
         // for an Access application that passes OPTIONS through to the origin.
         'Access-Control-Allow-Headers': 'Content-Type, Authorization, CF-Access-Client-Id, CF-Access-Client-Secret',
@@ -79,6 +103,12 @@ export function createServer(routes) {
     // above stays a plain lookup, and so csrfOk and the catch-all see one name for every file.
     const mm = /^\/api\/media\/([0-9a-f]{64})$/.exec(url.pathname);
     if (mm) { key = req.method + ' /api/media/{hash}'; req.mediaHash = mm[1]; }
+    // Templated routes (`DELETE /api/pro/links/{id}`): a segment in braces matches one path
+    // segment and lands in req.params. Only tried when no plain key matched.
+    if (!(key in routes)) {
+      const hit = matchTemplate(routes, req.method, url.pathname);
+      if (hit) { key = hit.key; req.params = hit.params; }
+    }
     const handler = routes[key];
     if (!handler) return json(res, 404, { error: 'not found' });
     if (!csrfOk(req, key)) {

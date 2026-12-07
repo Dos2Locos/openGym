@@ -330,6 +330,14 @@ export default function AdminCoach() {
             <span className="v"><input className="num" type="number" min="1024" max="65536" defaultValue={d.maxOutputTokens} disabled={busy}
               onBlur={e => +e.target.value !== d.maxOutputTokens && patch({ maxOutputTokens: +e.target.value })} /></span></div>
 
+          <div className="adm-group-t" style={{ marginTop: 14 }}>{t('Where the provider handles the data')}</div>
+          <div className="adm-hint">{t('Say where this provider handles what the Coach sends it. People see it in the Coach’s consent notice. It is your declaration; openGym cannot check it. Left empty, the notice warns that the data may be handled outside the European Economic Area.')}</div>
+          <div className="adm-kv"><span className="k">{t('Region')}</span>
+            <span className="v"><select className="num" aria-label={t('Region')} value={d.region || ''} disabled={busy} onChange={e => patch({ region: e.target.value })}>
+              <option value="">{t('Not declared')}</option>
+              <option value="eee">{t('European Economic Area')}</option>
+            </select></span></div>
+
           <div className="adm-group-t" style={{ marginTop: 14 }}>{t('Compare with others')}</div>
           <div className="row between" style={{ gap: 12, alignItems: 'flex-start' }}>
             <div className="adm-hint" style={{ margin: 0 }}>

@@ -101,6 +101,12 @@ export function setShare(uid, share) {
   return !!share;
 }
 
+// What the server knows about an account that the Coach needs and the synced state cannot be
+// trusted for: whether it declared being of age (X1). Handed in by modules/coach.js; without it
+// (a test, the phone) the declaration is read from the consent in the state.
+let accountAdult = () => undefined;
+export function useAccountSource(fn) { accountAdult = fn; }
+
 export async function readState(uid) {
   try { return await source().get(uid); } catch { return null; }
 }
@@ -343,6 +349,7 @@ async function execute(job) {
     refine: job.refine,
     previous: pendingCreate?.bundle || null,
     workoutId: job.workoutId,
+    adult: accountAdult(job.uid),
     // The app says which language it is in. A scheduled review has no app behind it: a profile
     // that never picked a language then gets the instance's DEFAULT_LANG, like its screens do.
     lang: job.lang || (S.langAuto === true ? payloadLib.langTag(process.env.DEFAULT_LANG) : null),

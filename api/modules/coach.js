@@ -5,12 +5,15 @@ import { startWarmup } from '../coach/warmup.js';
 import { useCoachStore } from '../coach/store.js';
 import { db, database, getState, listStateUsers } from '../storage.js';
 import { json, readBody } from '../http.js';
+import { isAdult } from '../accounts.js';
 import { readSession, requireAdmin } from '../session.js';
 import { sendPush, userNow } from './push.js';
 import { holdResponseFor } from './audit.js';
 
 // The Coach reads profiles' documents the way every other part of the server does.
 coachJobs.useStateSource({ get: getState, list: listStateUsers });
+// Whether the account declared being of age: the Coach's health consent counts only with it (X1).
+coachJobs.useAccountSource(uid => isAdult(db.users.find(u => u.id === uid)));
 
 const routes = {
   /* ---------- AI Coach ---------- */

@@ -309,6 +309,12 @@ or `AUDIT_IP=full`. Neither the browser's user-agent nor the passkey id of a fai
 ever stored: the first is a fingerprint, and the second would let you follow an unknown device
 from one attempt to the next.
 
+A professional's reads of an athlete's data have their own record, which the athlete sees under
+Settings → Professionals → *Who has seen my data*, and which is independent of `AUDIT_*`. It keeps
+entries as long as the athlete's account; set `PRO_ACCESS_RETENTION_DAYS` (a number of days) to
+have older ones deleted, checked hourly. Health data and its agreements are covered in
+[Health data](HEALTH_DATA.md).
+
 Two things worth expecting. **Guests never appear** — guest mode never talks to the server, so
 there is nothing to log, exactly as there is nothing for the rest of the dashboard to show. And
 **a disabled account goes quiet**: a disabled user is refused at the session check, so their only
@@ -647,9 +653,17 @@ are not encrypted at rest — whoever can read that folder can see them.
 Two things make up an instance:
 
 - **the database** — every account and passkey, every profile's routines, workouts and weigh-ins,
-  the activity log, the equipment types your admins added and the AI Coach's settings;
+  the activity log, the equipment types your admins added and the AI Coach's settings, and, if you
+  use professionals, the links between them and their athletes (who agreed to share what), the
+  codes they handed out (only as hashes) and the record of every time a professional read an
+  athlete's data;
 - **`./data`** — `secret`, the key every session cookie is signed with and that stored Coach
   credentials are encrypted with, and `uploads/`, the photos and videos of custom exercises.
+
+The database can hold **health data** (an athlete's limitations, who agreed to share them), so a
+dump is as sensitive as the instance itself. PostgreSQL's files and your backups are **not
+encrypted by openGym**: put `./postgres` on an encrypted volume and encrypt the dumps before they
+leave the machine ([Health data](HEALTH_DATA.md#security-measures)).
 
 Back up both, together:
 
@@ -695,6 +709,10 @@ precisely so that a live credential does not end up in every backup you are told
 in `./coach-auth` needs backing up: if you lose it, sign the provider in again. API keys for the
 HTTPS providers (Anthropic, OpenAI, Gemini, a compatible endpoint) are in the database, encrypted
 with `./data/secret` — in the dump, and unreadable without the secret.
+
+The links, the codes and that access record exist only in the database: the JSON export below (and
+the files of earlier versions) carries each account's professional mark but not them, and says so
+when it runs. Restore from the dump if you need them back.
 
 To read the data without a database, `docker compose exec api node scripts/export-json.mjs --out
 /data/export` writes it out as the JSON files openGym used before PostgreSQL (`db.json`, one

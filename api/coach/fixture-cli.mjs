@@ -47,6 +47,15 @@ function payload() {
   try { return JSON.parse(m[1]); } catch { return {}; }
 }
 const P = payload();
+
+// A provider that obeys the rehabilitation rule of the shared prompt (X1, design.md D6), and one
+// that does not: a model that was never told the rule writes the plan it was asked for. The case
+// the test runs is therefore only as good as the prompt that reaches it.
+if (MODE === 'rehab') {
+  if (/You do not prescribe rehabilitation/.test(prompt)) {
+    out({ coach_contract: 1, nochange: true, reading: 'I do not prescribe rehabilitation. Please see a health professional about that injury; I can keep coaching your ordinary training.' });
+  }
+}
 const kind = P.task || (/change-set/i.test(prompt) ? 'review' : 'create');
 
 // Well-formed JSON naming an exercise nobody has. This is the failure validate.js exists for,

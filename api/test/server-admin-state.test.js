@@ -100,7 +100,7 @@ test('GET /api/admin/user carries no training data, only metadata and counts', a
   assert.deepEqual(r.body.counts, { workouts: 1, bodyweight: 1, measurements: 1, routines: 1 });
   const body = JSON.stringify(r.body);
   for (const leak of ['a'.repeat(64), okW.id, okR.name, okR.id]) assert.equal(body.includes(leak), false, `leaked ${leak}`);
-  assert.deepEqual(Object.keys(r.body).sort(), ['bodyweight', 'counts', 'lastSync', 'routines', 'unit', 'user', 'workouts']);
+  assert.deepEqual(Object.keys(r.body).sort(), ['bodyweight', 'counts', 'lastSync', 'pro', 'routines', 'unit', 'user', 'workouts']);
 });
 
 test('GET /api/admin/users says whether the activity log is on', async t => {

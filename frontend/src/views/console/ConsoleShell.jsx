@@ -5,7 +5,7 @@ import { api } from '../../lib/api.js'
 import { t } from '../../lib/i18n.js'
 import Icon from '../../components/Icon.jsx'
 import ErrorBoundary from '../../components/ErrorBoundary.jsx'
-import { AREAS, sectionHref, sectionOf, visibleSections } from './sections.js'
+import { AREAS, homeHref, sectionHref, sectionOf, visibleSections } from './sections.js'
 import '../../console.css'
 
 // The console (/console/*): a workspace of its own, outside #app, with no tab bar. The shell
@@ -62,8 +62,10 @@ export default function ConsoleShell() {
   const nav = useNavigate()
   const loc = useLocation()
   const admin = !!user?.admin && !isGuest
+  const professional = !!user?.professional && !isGuest
+  // Only an admin loads the user list: a professional who is not one never asks /api/admin/*.
   const users = useUserList(admin)
-  const ctx = { admin, config, audit: users.data ? users.data.audit === true : null }
+  const ctx = { admin, professional, config, audit: users.data ? users.data.audit === true : null }
   const sections = visibleSections(ctx)
   const [menu, setMenu] = useState(false)
   const menuBtn = useRef(null)
@@ -82,7 +84,8 @@ export default function ConsoleShell() {
   }, [])
 
   // Nobody without a section gets in: no request to /api/admin/* has been made by then, the
-  // hook above only loads for an admin.
+  // hook above only loads for an admin. Both marks are read off the signed-in user, which
+  // GET /api/me hands out at boot.
   if (!sections.length) return <Navigate to="/home" replace />
 
   const current = sectionOf(loc.pathname)
@@ -112,7 +115,11 @@ export default function ConsoleShell() {
   </ConsoleContext.Provider>
 }
 
-/** Wraps a section's route: one this user may not see sends them to the overview. */
+/**
+ * Wraps a section's route: one this user may not see sends them to their own first section,
+ * without a request. (Not to the overview, which a professional who is not an admin does not
+ * have: that would send them round in a circle.)
+ */
 export function SectionGate({ id, children }) {
   const c = useConsole()
   const s = visibleSections(c).find(x => x.id === id)
@@ -120,6 +127,6 @@ export function SectionGate({ id, children }) {
   // bounce a deep link to /console/activity while it is still on its way. If the list failed,
   // the section asks for itself: the log's own answer says whether it is on.
   if (!s && id === 'activity' && c.admin && c.audit === null) return c.usersError ? children : null
-  if (!s) return <Navigate to="/console" replace />
+  if (!s) return <Navigate to={homeHref(c) || '/home'} replace />
   return children
 }

@@ -20,7 +20,7 @@ function harness() {
   const routes = coachRoutes({
     json: (res, status, body) => { res.status = status; res.body = body; },
     readBody: async req => req.body || {},
-    readSession: () => ({ id: 'admin-1', admin: true }),
+    readSession: () => ({ id: 'admin-1', admin: true, ...(out.user || {}) }),
     requireAdmin: () => true
   });
   const call = async (key, body) => { const res = {}; await routes[key]({ body }, res); return res; };
@@ -300,4 +300,38 @@ test('an admin can store extra headers for the compatible endpoint; framing name
   assert.equal(r.status, 200);
   assert.equal((await call('GET /api/admin/coach')).body.headers, null);
   assert.equal('headers' in cfg.load().providerOptions.compatible, false);
+});
+
+/* X1 4.6: the region of the provider is declared by the admin, per provider, and the consent
+   notice is told it (or told nothing, which the notice reads as "may be outside the EEA"). */
+test('the admin declares where the provider treats the data; the disclosure carries it, or null', async () => {
+  fresh();
+  const { call } = harness();
+  assert.equal((await call('GET /api/coach/disclosure')).body.region, null, 'not declared');
+  let r = await call('POST /api/admin/coach/config', { provider: 'openai', region: 'eee' });
+  assert.equal((await call('GET /api/coach/disclosure')).body.region, 'eee');
+  assert.equal((await call('GET /api/admin/coach')).body.region, 'eee');
+  // It belongs to the provider: another one has made no declaration.
+  await call('POST /api/admin/coach/config', { provider: 'anthropic' });
+  assert.equal((await call('GET /api/coach/disclosure')).body.region, null);
+  await call('POST /api/admin/coach/config', { provider: 'openai' });
+  assert.equal((await call('GET /api/coach/disclosure')).body.region, 'eee', 'switching back finds it');
+  // Anything but eee or empty is refused and changes nothing.
+  r = await call('POST /api/admin/coach/config', { region: 'eu-west-1' });
+  assert.equal(r.status, 400);
+  assert.equal((await call('GET /api/coach/disclosure')).body.region, 'eee');
+  // Cleared.
+  await call('POST /api/admin/coach/config', { region: '' });
+  assert.equal((await call('GET /api/coach/disclosure')).body.region, null);
+  // A model change next to it does not drop the declaration, and connecting does not either.
+  await call('POST /api/admin/coach/config', { region: 'eee', model: 'gpt-x' });
+  assert.equal((await call('GET /api/coach/disclosure')).body.region, 'eee');
+});
+
+test('the disclosure says whether the account declared being of age (X1)', async () => {
+  fresh();
+  const h = harness();
+  assert.equal((await h.call('GET /api/coach/disclosure')).body.adult, false);
+  h.user = { adult: '2026-01-01T00:00:00.000Z' };
+  assert.equal((await h.call('GET /api/coach/disclosure')).body.adult, true);
 });

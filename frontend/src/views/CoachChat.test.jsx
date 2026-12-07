@@ -238,3 +238,56 @@ describe('the Coach chat', () => {
     expect(byText(/^Compare$/)).toBeTruthy()
   })
 })
+
+describe('the Coach chat — health data and being an AI (X1)', () => {
+  const withLimits = (health = false) => {
+    const S = state()
+    S.coach.profile.limitations = 'left knee, no deep squats'
+    if (health) S.coach.consent.health = { agreedAt: '2026-08-01T00:00:00Z', version: 1, adult: true }
+    return S
+  }
+
+  it('says it is an AI, in view as soon as it opens', async () => {
+    await mount(null)
+    const note = container.querySelector('.chat-ai')
+    expect(note.textContent).toBe('You are talking to an AI, not a person.')
+    expect(note.getAttribute('role')).toBe('note')
+  })
+
+  it('someone who wrote limitations and never allowed health data is told why they are not sent, and can allow them', async () => {
+    await mount(null, null, { S: withLimits() })
+    const banner = container.querySelector('.chat-health')
+    expect(banner.textContent).toContain('Your limitations are not being sent to the Coach')
+    await click(byText(/^Allow health data$/))
+    expect(mocks.nav).toHaveBeenCalledWith('/coach/intake?health=1')
+  })
+
+  it('no banner with the health consent given, or with nothing written', async () => {
+    await mount(null, null, { S: withLimits(true) })
+    expect(container.querySelector('.chat-health')).toBe(null)
+    await act(async () => { root.unmount() })
+    await mount(null)
+    expect(container.querySelector('.chat-health')).toBe(null)
+  })
+
+  it('the menu withdraws the consent after a short confirmation, and the next payload has none', async () => {
+    const { confirmSheet } = await import('../sheets.jsx')
+    const S = withLimits(true)
+    await mount(null, null, { S })
+    await click(container.querySelector('button[aria-label="More"]'))
+    const sheet = mocks.openSheet.mock.calls.at(-1)[0](() => {})
+    const host = document.createElement('div'); document.body.appendChild(host)
+    const r = createRoot(host)
+    await act(async () => { r.render(sheet) })
+    const row = [...host.querySelectorAll('*')].find(e => e.children.length === 0 && e.textContent === 'Health data: allowed')
+    expect(row).toBeTruthy()
+    await act(async () => { row.closest('button, [role=button], .lrow').dispatchEvent(new dom.Event('click', { bubbles: true })) })
+    const c = confirmSheet.mock.calls.at(-1)[0]
+    expect(c.message).toContain('From your next request on, the Coach gets none of it.')
+    await act(async () => { c.onConfirm() })
+    expect(S.coach.consent.health).toBeUndefined()
+    expect(S.coach.consent.version).toBe(CONSENT_VERSION)          // only health goes
+    expect(mocks.toast).toHaveBeenCalledWith('Health data is no longer sent to the Coach')
+    await act(async () => { r.unmount() })
+  })
+})

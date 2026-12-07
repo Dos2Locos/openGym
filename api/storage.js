@@ -17,6 +17,7 @@ import { holdWriterLock } from './db/writer-lock.js';
 import { legacyImport } from './db/legacy-import.js';
 import { createAccountStore } from './db/accounts.js';
 import { createStateStore, UNREADABLE } from './db/state.js';
+import { createProfessionalStore } from './db/professional.js';
 
 fs.mkdirSync(DATA, { recursive: true });
 /* The secret is locked down as a file rather than by sealing the whole directory.
@@ -39,7 +40,7 @@ const SECRET = fs.readFileSync(secretFile, 'utf8').trim();
 // and order db.json had. Read and changed synchronously; every change is followed by
 // `await saveDb()` before the route answers (db/accounts.js, design.md §4).
 const db = {};
-let pool = null, accounts = null, states = null;
+let pool = null, accounts = null, states = null, professional = null;
 
 async function openStorage({ log = console } = {}) {
   const url = process.env.DATABASE_URL;
@@ -47,6 +48,7 @@ async function openStorage({ log = console } = {}) {
   await migrate(pool, { log });
   await holdWriterLock(url, { log });
   await legacyImport(pool, DATA, { log });
+  professional = createProfessionalStore(pool);
   accounts = createAccountStore(pool, db);
   await accounts.load();
   states = createStateStore(pool, {
@@ -56,6 +58,9 @@ async function openStorage({ log = console } = {}) {
   return pool;
 }
 const database = () => pool;
+// Professional links, codes and the access record (db/professional.js): rows of their own, read
+// and written straight on the pool rather than through the in-memory `db`.
+const professionalStore = () => professional;
 
 const saveDb = () => accounts.save();
 
@@ -116,6 +121,6 @@ async function listStateUsers() {
 }
 
 export {
-  SECRET, db, openStorage, database, saveDb, atomicWrite, notePull, lastSyncOf, UNREADABLE, forClient,
+  SECRET, db, openStorage, database, professionalStore, saveDb, atomicWrite, notePull, lastSyncOf, UNREADABLE, forClient,
   record, records, getState, getStateStrict, getStateCached, getStateRev, stateTx, listStateUsers, instanceKey
 };

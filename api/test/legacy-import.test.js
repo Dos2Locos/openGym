@@ -14,7 +14,7 @@ import { NEEDS_PG, testDb } from './helpers.mjs';
 import { migrate } from '../db/migrate.js';
 import { StartupError } from '../db/pool.js';
 import { legacyImport, firstDifference } from '../db/legacy-import.js';
-import { exportData, toFiles, writeFiles } from '../db/legacy-export.js';
+import { exportData, toFiles, writeFiles, omittedFromExport } from '../db/legacy-export.js';
 
 const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const quiet = { log() {}, warn() {}, error() {} };
@@ -56,8 +56,8 @@ const count = async (pool, table) => (await pool.query(`SELECT count(*)::int AS 
 const INSTANCE = () => ({
   'db.json': {
     users: [
-      { id: 'u_ana', name: 'Ana', created: '2026-01-01T00:00:00.000Z', admin: true, sv: 2, lastPull: 1781234567890, pw: { h: 'scrypt$x', set: '2026-02-01T00:00:00.000Z' }, email: 'ana@example.com' },
-      { id: 'u_bea', name: 'Bea', created: '2026-01-02T00:00:00.000Z', invitedBy: 'INV1', lastReminder: '2026-10-01', fromAFutureVersion: { keep: [1, 2] } }
+      { id: 'u_ana', name: 'Ana', created: '2026-01-01T00:00:00.000Z', admin: true, sv: 2, lastPull: 1781234567890, pw: { h: 'scrypt$x', set: '2026-02-01T00:00:00.000Z' }, email: 'ana@example.com', age14: '2026-01-01', adult: '2026-03-01' },
+      { id: 'u_bea', name: 'Bea', created: '2026-01-02T00:00:00.000Z', invitedBy: 'INV1', lastReminder: '2026-10-01', age14: '2026-01-02', fromAFutureVersion: { keep: [1, 2] } }
     ],
     creds: [{ id: 'cred1', userId: 'u_ana', publicKey: 'pk', counter: 9, transports: ['internal'], created: '2026-01-01T00:00:00.000Z' }],
     subs: [{ userId: 'u_bea', endpoint: 'https://push.example/1', keys: { p256dh: 'p', auth: 'a' }, deviceId: 'dev_phone000', created: '2026-03-01T00:00:00.000Z' }],
@@ -241,6 +241,48 @@ test('the export writes what an older server reads, and refuses a directory that
   assert.equal(fs.statSync(path.join(out, 'db.json')).mode & 0o777, 0o600);
   assert.equal(fs.existsSync(path.join(out, 'secret')), false, 'the secret is not the export’s to carry');
   assert.throws(() => writeFiles(out, toFiles({ db: {}, states: new Map(), coachUsers: new Map(), coachAuth: new Map(), audit: [] })), /already holds a db\.json/);
+});
+
+test('the export keeps the professional mark, leaves out links, codes and the access record, and says so', opts, async t => {
+  const { pool } = await setup(t);
+  const files = INSTANCE();
+  files['db.json'].users[1].professional = true;                       // Bea, a professional
+  await legacyImport(pool, dir(t, files), { log: quiet });
+  await pool.query("INSERT INTO professional_links (id, professional_id, athlete_id, status, scopes, requested_by) VALUES ('l1', 'u_bea', 'u_ana', 'active', '{training}', 'admin')");
+  await pool.query("INSERT INTO professional_codes (id, professional_id, code_hash, last4, expires_at) VALUES ('c1', 'u_bea', 'h', 'ABCD', now() + interval '1 day')");
+  await pool.query("INSERT INTO professional_access_log (professional_id, athlete_id, scope, route) VALUES ('u_bea', 'u_ana', 'training', '/x'), ('u_bea', 'u_ana', 'training', '/x')");
+  assert.deepEqual(await omittedFromExport(pool), { links: 1, codes: 1, access: 2 });
+
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-export-'));
+  t.after(() => fs.rmSync(out, { recursive: true, force: true }));
+  writeFiles(out, toFiles(await exportData(pool)));
+  const db = JSON.parse(fs.readFileSync(path.join(out, 'db.json'), 'utf8'));
+  assert.equal(db.users[1].professional, true, 'the mark travels in the account record');
+  assert.equal('professional' in db.users[0], false);
+  const written = fs.readdirSync(out, { recursive: true }).join('\n');
+  assert.ok(!/professional|link|code/i.test(written.replace(/coach|device/gi, '')), written);
+  assert.ok(!JSON.stringify(db).includes('l1') && !('professionalLinks' in db), 'no link in db.json');
+
+  // Back in: the mark survives and nothing is invented.
+  const back = await setup(t);
+  await legacyImport(back.pool, out, { log: quiet });
+  assert.equal((await back.pool.query("SELECT doc->>'professional' AS p FROM users WHERE id = 'u_bea'")).rows[0].p, 'true');
+  assert.deepEqual(await omittedFromExport(back.pool), { links: 0, codes: 0, access: 0 });
+});
+
+test('the export command prints what it did not export', opts, async t => {
+  const { pool, url } = await setup(t);
+  await legacyImport(pool, dir(t, INSTANCE()), { log: quiet });
+  await pool.query("INSERT INTO professional_links (id, professional_id, athlete_id, status, requested_by) VALUES ('l1', 'u_bea', 'u_ana', 'pending', 'admin')");
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gym-export-')), 'export');
+  t.after(() => fs.rmSync(path.dirname(out), { recursive: true, force: true }));
+  const r = await new Promise(resolve => {
+    const c = spawn(process.execPath, ['scripts/export-json.mjs', '--out', out], { cwd: API, env: { ...process.env, DATABASE_URL: url } });
+    let o = ''; c.stdout.on('data', d => o += d); c.stderr.on('data', d => o += d);
+    c.on('close', code => resolve({ code, o }));
+  });
+  assert.equal(r.code, 0, r.o);
+  assert.match(r.o, /not exported .*: 1 professional link\(s\), 0 professional code\(s\), 0 entries of the access record/);
 });
 
 test('firstDifference names the first place two values part', () => {

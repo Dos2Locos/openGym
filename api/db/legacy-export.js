@@ -36,6 +36,21 @@ export async function exportData(q) {
   };
 }
 
+/**
+ * What the file layout has no place for: professional links, codes and the access record (B3).
+ * They live only in the database. The account's `professional` mark is part of its record and does
+ * travel. Counts, so the export can say what it left behind; zeros when the tables are not there
+ * (a database older than migration 002).
+ */
+export async function omittedFromExport(q) {
+  const out = {};
+  for (const [key, table] of [['links', 'professional_links'], ['codes', 'professional_codes'], ['access', 'professional_access_log']]) {
+    const there = (await q.query('SELECT to_regclass($1) IS NOT NULL AS t', [table])).rows[0].t;
+    out[key] = there ? (await q.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0].n : 0;
+  }
+  return out;
+}
+
 /** The same data as files: relative path -> text, formatted as the server wrote each one. */
 export function toFiles(data) {
   const files = new Map();

@@ -77,6 +77,7 @@ const byPlaceholder = (host, p) => host.querySelector(`input[placeholder="${p}"]
 const button = (host, text) => [...host.querySelectorAll('button')].find(b => b.textContent === text)
 const submit = async host => { act(() => { host.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) }); await settle() }
 const alertText = host => host.querySelector('[role="alert"]')?.textContent || null
+const tickAge = host => act(() => { host.querySelector('[role="checkbox"]').click() })
 const click = async (host, text) => { act(() => button(host, text).click()); await settle() }
 
 beforeEach(() => {
@@ -212,6 +213,7 @@ describe('PasswordRegisterForm', () => {
   it('checks the invite and the repeated password here, then creates the profile', async () => {
     mocks.passwordRegister.mockResolvedValue({ id: 'u9', name: 'Cleo' })
     const host = mount(<Harness inviteOnly />)
+    tickAge(host)
     type(byPlaceholder(host, 'Your name'), 'Cleo')
     type(byPlaceholder(host, 'Password'), 'correct horse battery')
     type(byPlaceholder(host, 'Repeat the password'), 'correct horse battery')
@@ -224,7 +226,7 @@ describe('PasswordRegisterForm', () => {
     expect(mocks.passwordRegister).not.toHaveBeenCalled()
     type(byPlaceholder(host, 'Repeat the password'), 'correct horse battery')
     await submit(host)
-    expect(mocks.passwordRegister).toHaveBeenCalledWith('Cleo', 'correct horse battery', 'ABC123', '')
+    expect(mocks.passwordRegister).toHaveBeenCalledWith('Cleo', 'correct horse battery', 'ABC123', '', true)
     expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u9', name: 'Cleo' })
     expect(mocks.pullState).toHaveBeenCalled()
     expect(mocks.toast).toHaveBeenCalledWith('Welcome, Cleo')
@@ -233,6 +235,7 @@ describe('PasswordRegisterForm', () => {
   it('takes an optional e-mail, checks its shape here, and says when another profile has it', async () => {
     mocks.passwordRegister.mockResolvedValue({ id: 'u9', name: 'Cleo' })
     const host = mount(<Harness />)
+    tickAge(host)
     const mail = byPlaceholder(host, 'E-mail (optional)')
     expect(mail.type).toBe('email')
     expect(mail.getAttribute('autocomplete')).toBe('email')
@@ -247,15 +250,38 @@ describe('PasswordRegisterForm', () => {
     mocks.passwordRegister.mockRejectedValueOnce(fail(409, { code: 'email-taken' }))
     type(mail, ' cleo@example.com ')
     await submit(host)
-    expect(mocks.passwordRegister).toHaveBeenLastCalledWith('Cleo', 'correct horse battery', '', 'cleo@example.com')
+    expect(mocks.passwordRegister).toHaveBeenLastCalledWith('Cleo', 'correct horse battery', '', 'cleo@example.com', true)
     expect(alertText(host)).toBe('Another profile already uses this e-mail address.')
     await submit(host)
     expect(mocks.setUser).toHaveBeenCalledWith({ id: 'u9', name: 'Cleo' })
   })
 
+  it('asks for the declaration of being 14 with an empty tick, and sends nothing without it (X1)', async () => {
+    mocks.passwordRegister.mockResolvedValue({ id: 'u9', name: 'Cleo' })
+    const host = mount(<Harness />)
+    const box = host.querySelector('[role="checkbox"]')
+    expect(box.getAttribute('aria-checked')).toBe('false')
+    expect(host.textContent).toContain('I am at least 14 years old')
+    expect(host.textContent).toContain('never your date of birth')
+    type(byPlaceholder(host, 'Your name'), 'Cleo')
+    type(byPlaceholder(host, 'Password'), 'correct horse battery')
+    type(byPlaceholder(host, 'Repeat the password'), 'correct horse battery')
+    await submit(host)
+    expect(alertText(host)).toBe('Confirm that you are at least 14 years old.')
+    expect(mocks.passwordRegister).not.toHaveBeenCalled()
+    tickAge(host)
+    await submit(host)
+    expect(mocks.passwordRegister).toHaveBeenCalledWith('Cleo', 'correct horse battery', '', '', true)
+  })
+
+  it('a server that refuses the declaration is worded', () => {
+    expect(passwordError(fail(400, { code: 'age14' }))).toBe('You need to be at least 14 to create a profile.')
+  })
+
   it('a name already taken by a password profile is said in words', async () => {
     mocks.passwordRegister.mockRejectedValue(fail(409, { code: 'name-taken' }))
     const host = mount(<Harness />)
+    tickAge(host)
     type(byPlaceholder(host, 'Your name'), 'Ana')
     type(byPlaceholder(host, 'Password'), 'correct horse battery')
     type(byPlaceholder(host, 'Repeat the password'), 'correct horse battery')

@@ -60,6 +60,7 @@ COPY db ./db
 # The way back to the file layout (docs/SELF_HOSTING.md), run inside this container.
 COPY scripts/export-json.mjs ./scripts/
 COPY coach ./coach
+COPY pro ./pro
 ENV NODE_ENV=production
 ENV PORT=3000
 EXPOSE 3000

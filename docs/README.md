@@ -10,6 +10,7 @@ Pick the part that matches what you're doing. If you just have a question, try t
 | [FAQ](FAQ.md) | You have a quick question: iPhone, cost, where your data goes, AI, the exercise media |
 | [Phone app](MOBILE.md) | You want the Android APK or the iPhone options, or to connect the app to your own server |
 | [Importing data](DATA_IMPORTS.md) | You're coming from FitNotes, Strong, Hevy or Apple Health, or sharing a plan with someone |
+| [Health data](HEALTH_DATA.md) | You host it for other people, or use professionals or the AI coach, and need to know what counts as health data, who may read it, and what you answer for |
 | [AI coach](AI_COACH.md) | Your instance has the coach switched on and you want to know what it sees and can change |
 
 The [live demo](https://opengym.ch/demo/) is the real app with example data, nothing

@@ -9,7 +9,7 @@
    the uploads are written: both are already files in DATA_DIR — copy `secret` and `uploads/`
    next to the export to run an older server on it (docs/SELF_HOSTING.md, "Going back"). */
 import pg from 'pg';
-import { exportData, toFiles, writeFiles } from '../db/legacy-export.js';
+import { exportData, toFiles, writeFiles, omittedFromExport } from '../db/legacy-export.js';
 import { describeTarget } from '../db/pool.js';
 
 const i = process.argv.indexOf('--out');
@@ -24,10 +24,13 @@ try {
   await client.connect();
   await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   const files = toFiles(await exportData(client));
+  const left = await omittedFromExport(client);
   await client.query('COMMIT');
   writeFiles(out, files);
   const states = [...files.keys()].filter(f => f.startsWith('state-')).length;
   console.log(`exported ${describeTarget(url)} to ${out}: ${files.size} file(s), ${states} profile state(s)`);
+  // The file layout has no place for these; the accounts' own `professional` mark is in db.json.
+  console.log(`not exported (the old file layout has no place for them, they stay in the database): ${left.links} professional link(s), ${left.codes} professional code(s), ${left.access} entr${left.access === 1 ? 'y' : 'ies'} of the access record`);
 } catch (e) {
   console.error('export failed: ' + e.message);
   process.exitCode = 1;

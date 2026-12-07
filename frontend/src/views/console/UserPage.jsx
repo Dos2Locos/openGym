@@ -8,6 +8,7 @@ import { fmtSeen } from '../../lib/console-users.js'
 import { confirmSheet } from '../../sheets.jsx'
 import Icon from '../../components/Icon.jsx'
 import { Button } from '../../components/ui.jsx'
+import { setProfessionalMark } from './professional-mark.js'
 import { useConsole } from './ConsoleShell.jsx'
 import { PageHeader, Pill, Stat, ErrorState, Loading, EmptyState } from './ui.jsx'
 
@@ -89,13 +90,26 @@ export default function UserPage() {
     .catch(e => toast(e.message))
   const askDelete = () => confirmSheet({
     title: t('Delete {0}?', u.name),
-    message: t('Everything goes: their workouts, weigh-ins, routines, passkeys and notifications. This cannot be undone, and the invite code they joined with stays used. If they want to keep their history, ask them to export a backup from Settings first.'),
+    message: t('Everything goes: their workouts, weigh-ins, routines, passkeys and notifications. This cannot be undone, and the invite code they joined with stays used. If they want to keep their history, ask them to export a backup from Settings first.')
+      // B3: the links to professionals, on either side, and the codes a professional made.
+      + (NUM(d.pro?.links) + NUM(d.pro?.codes) > 0
+        ? ' ' + t('It also removes their professional links ({0}) and codes ({1}).', NUM(d.pro.links), NUM(d.pro.codes))
+        : ''),
     confirmText: t('Continue'), danger: true,
     onConfirm: () => confirmSheet({
       title: t('Delete {0} for good?', u.name),
       message: t('Last chance. There’s no undo and no backup of this on the server.'),
       confirmText: t('Delete account'), danger: true, onConfirm: doDelete
     })
+  })
+
+  const setMark = on => confirmSheet({
+    title: on ? t('Give {0} the professional mark?', u.name) : t('Take the professional mark from {0}?', u.name),
+    message: on
+      ? t('They get a Professional area. They see no athlete’s data until the athlete links with them and chooses what to share.')
+      : t('They lose the Professional area now. Their links stay on file but open nothing until the mark is given back. Nothing of any athlete’s is deleted.'),
+    confirmText: on ? t('Give the mark') : t('Take the mark'), danger: !on,
+    onConfirm: () => setProfessionalMark(u.id, on).then(() => { changed(); toast(on ? t('Professional mark given to {0}', u.name) : t('Professional mark taken from {0}', u.name)) }).catch(e => toast(e.message))
   })
 
   // Password sign-in (#118): the server sends `password` only when the instance offers it. The
@@ -142,6 +156,17 @@ export default function UserPage() {
 
       <section className="con-panel" aria-labelledby="con-act-h">
         <h2 id="con-act-h">{t('Actions')}</h2>
+        <div className="con-action">
+          <div className="grow">
+            <div className="con-action-t">{u.professional ? t('Take the professional mark') : t('Give the professional mark')}</div>
+            <div className="con-action-s">{u.professional
+              ? t('Links stay on file and open nothing until the mark is given back.')
+              : t('Lets them make codes and read what athletes choose to share. It does not change their other roles.')}</div>
+          </div>
+          {u.professional
+            ? <Button variant="danger" onClick={() => setMark(false)}>{t('Take the mark')}</Button>
+            : <Button variant="tinted" onClick={() => setMark(true)}>{t('Give the mark')}</Button>}
+        </div>
         {u.admin
           ? <div className="con-lead">{t('An admin account cannot be disabled or deleted from here.')}</div>
           : <>

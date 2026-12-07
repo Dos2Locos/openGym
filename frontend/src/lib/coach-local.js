@@ -107,7 +107,10 @@ export async function localDisclosure() {
     provider: d.provider, providerLabel: meta.label || t('the configured AI provider'),
     categories: payloadLib.DATA_CATEGORIES, version: 1,
     // The honest difference from the self-hosted flow: it is the user's own account.
-    payer: 'you', host: hostOf(base)
+    payer: 'you', host: hostOf(base),
+    // A phone has no account to declare anything with and no admin to say where the provider is:
+    // the declaration travels in the consent itself, and the notice says the region is unknown.
+    region: null, adult: false
   }
 }
 

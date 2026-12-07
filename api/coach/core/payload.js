@@ -11,6 +11,7 @@
  * and appearance settings, and every other profile's everything.
  */
 import { glyphStr } from './glyphs.js';
+import { stripHealth, healthConsentStands } from './health-fields.js';
 import { LIBRARY, LIB_BY_ID, libraryHas, libraryName, librarySlice, isStretch, MAX_LIBRARY } from './library.js';
 
 export const CONTRACT = 1;
@@ -481,6 +482,15 @@ export function workoutMeta(S, workoutId) {
  */
 export function build(S, opts = {}) {
   if (typeof opts.handle !== 'string' || !opts.handle) throw new Error('payload.build: opts.handle is required');
+  // Health data leaves only under the Coach's health consent (X1, design.md D2): given, of the
+  // current version and with the declaration of being of age. Applied here, at the one place the
+  // payload is built, to the state and to an intake that arrives with the request, so the server
+  // and the phone keep the same promise and a client that never heard of the consent sends none.
+  const healthOk = healthConsentStands(S.coach?.consent, opts.adult);
+  if (!healthOk) {
+    S = stripHealth(S);
+    if (opts.intake && typeof opts.intake === 'object') opts = { ...opts, intake: stripHealth({ coach: { profile: opts.intake } }).coach.profile };
+  }
   const coach = S.coach || {};
   const profile = opts.intake || coach.profile || null;
   const p = {

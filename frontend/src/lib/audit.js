@@ -59,6 +59,30 @@ const LABELS = {
   'admin.password.reset': () => t('Issued a password reset code'),
   'admin.invite.create': () => t('Created an invite code'),
   'admin.invite.revoke': () => t('Revoked an invite code'),
+  // Professionals (B3): the mark, and the requests an admin makes. The athlete's answer and the
+  // professional's own moves are `pro.*` events.
+  'admin.professional.grant': () => t('Gave an account the professional mark'),
+  'admin.professional.revoke': () => t('Took the professional mark from an account'),
+  'admin.pro.link.assign': () => t('Asked an athlete to link with a professional'),
+  'admin.pro.link.withdraw': () => t('Withdrew a pending request to link with a professional'),
+  'pro.link.accept': () => t('Accepted a link with a professional'),
+  'pro.link.scopes': () => t('Changed what a professional can see'),
+  'pro.link.decline': () => t('Declined a link with a professional'),
+  'pro.link.revoke': () => t('Ended a link with a professional'),
+  // A professional's codes (B3): `msg` is the last four characters, never the code. A failed
+  // redemption does not say whether the code existed.
+  'pro.code.create': () => t('Made a professional code'),
+  'pro.code.revoke': () => t('Revoked a professional code'),
+  'pro.code.redeem': () => t('Redeemed a professional code'),
+  'pro.code.fail': () => t('Redeeming a professional code failed'),
+  'pro.denied': () => t('Blocked a professional from reaching an athlete’s data'),
+  // Health data and who has seen it (X1): the athlete's consent to share Health with a
+  // professional, its withdrawal, the download of their own access record, and the declaration of
+  // being of age that the consent needs. `msg` of a grant is the version of the notice accepted.
+  'pro.health.grant': () => t('Agreed to share health data with a professional'),
+  'pro.health.revoke': () => t('Stopped sharing health data with a professional'),
+  'pro.access.export': () => t('Downloaded their record of who has seen their data'),
+  'auth.adult.declare': () => t('Declared being of legal age'),
   'admin.audit.clear': () => t('Cleared the activity log'),
   // The server's own moves (api/db/legacy-import.js): its data brought over from the JSON files of
   // an instance from before PostgreSQL, and a start that LEGACY_IMPORT=ignore let past a refusal.
@@ -106,11 +130,18 @@ const REASONS = {
   'step-up-failed': () => t('the passkey confirming the change was rejected'),
   'reset-invalid': () => t('wrong or expired reset code'),
   'link-invalid': () => t('wrong, used or expired device code'),
+  'not-professional': () => t('the account is not a professional'),
+  'no-code': () => t('that code is not theirs, or does not exist'),
+  'no-scope': () => t('that link does not share this'),
+  'no-health-consent': () => t('health data is not agreed to under the current notice'),
+  'age-declaration-missing': () => t('no declaration of being at least 14'),
+  'no-link': () => t('that link is not theirs, or does not exist'),
   'passkey-limit': () => t('the profile already has as many passkeys as it can hold'),
   // What an `auth.throttled` pause was for.
   'password': () => t('wrong passwords or reset codes'),
   'signup': () => t('wrong invite codes on password signup'),
   'link': () => t('wrong one-time device codes'),
+  'code': () => t('wrong professional codes'),
   'email': () => t('e-mail addresses already in use'),
   // What a `media.throttled` pause was for.
   'upload': () => t('photo and video uploads'),

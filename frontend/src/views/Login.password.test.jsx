@@ -51,6 +51,25 @@ const button = (host, text) => [...host.querySelectorAll('button')].find(b => b.
 beforeEach(() => { mocks.webauthn = true; mocks.config = null; mocks.sheets.length = 0 })
 afterEach(() => { act(() => { mounted.splice(0).forEach(({ root, host }) => { root.unmount(); host.remove() }) }) })
 
+describe('Login: the declaration of being 14 (X1)', () => {
+  it('the passkey sign-up needs it, starts empty and sends it with the registration', async () => {
+    const { passkeyRegister } = await import('../lib/api.js')
+    passkeyRegister.mockResolvedValue({ id: 'u1', name: 'Ada' })
+    const page = mount(<Login />)
+    act(() => button(page, 'Create new profile').click())
+    const sheet = mount(mocks.sheets[0](() => {}))
+    const box = sheet.querySelector('[role="checkbox"]')
+    expect(box.getAttribute('aria-checked')).toBe('false')
+    expect(sheet.textContent).toContain('I am at least 14 years old')
+    act(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(sheet.querySelector('input'), 'Ada'); sheet.querySelector('input').dispatchEvent(new Event('input', { bubbles: true })) })
+    await act(async () => { button(sheet, 'Create passkey').click() })
+    expect(passkeyRegister).not.toHaveBeenCalled()
+    act(() => box.click())
+    await act(async () => { button(sheet, 'Create passkey').click() })
+    expect(passkeyRegister).toHaveBeenCalledWith('Ada', '', true)
+  })
+})
+
 describe('Login with password sign-in', () => {
   it('an instance without it looks exactly as before', () => {
     const page = mount(<Login />)

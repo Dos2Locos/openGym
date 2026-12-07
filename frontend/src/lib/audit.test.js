@@ -13,10 +13,10 @@ const SERVER = ['', 'modules/', 'db/']
   .flatMap(dir => readdirSync(new URL(dir, API)).filter(f => f.endsWith('.js')).map(f => new URL(dir + f, API)))
   .map(u => readFileSync(u, 'utf8'))
   .join('\n')
-// Every quoted auth./admin./media. name, not only `audit(req, '…'`: a name with a hyphen
+// Every quoted auth./admin./media./pro. name, not only `audit(req, '…'`: a name with a hyphen
 // ('admin.first-user') or one picked by a ternary slipped past that pattern and reached the
 // dashboard raw.
-const EVENTS = [...new Set([...SERVER.matchAll(/['"`]((?:auth|admin|media)\.[a-z0-9.-]+)['"`]/g)].map(m => m[1]))]
+const EVENTS = [...new Set([...SERVER.matchAll(/['"`]((?:auth|admin|media|pro)\.[a-z0-9.-]+)['"`]/g)].map(m => m[1]))]
 const REASONS = [...new Set([...SERVER.matchAll(/msg: '([a-z-]+)'/g)].map(m => m[1]))]
 
 describe('auditLabel', () => {
@@ -47,7 +47,7 @@ describe('auditCat', () => {
   // `media` is the third: the photo and video clean-up and throttle. It has no chip of its own —
   // those rows show under All, and a throttle under Failed.
   it('puts every known event in auth, admin or media', () => {
-    expect([...new Set(EVENTS.map(auditCat))].sort()).toEqual(['admin', 'auth', 'media'])
+    expect([...new Set(EVENTS.map(auditCat))].sort()).toEqual(['admin', 'auth', 'media', 'pro'])
   })
 })
 

@@ -11,7 +11,7 @@ import { PageHeader, ErrorState, Loading, EmptyState, Pill } from './ui.jsx'
 // Who signed in, who tried and failed, what an admin changed. Paging follows Library.jsx's
 // house style — "Show more", not page numbers.
 
-const CATS = [['', () => t('All')], ['auth', () => t('Sign-ins')], ['admin', () => t('Admin')], ['fail', () => t('Failed')]]
+const CATS = [['', () => t('All')], ['auth', () => t('Sign-ins')], ['admin', () => t('Admin')], ['pro', () => t('Professionals')], ['fail', () => t('Failed')]]
 
 export default function Activity() {
   const toast = useUI(s => s.toast)

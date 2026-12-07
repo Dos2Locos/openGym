@@ -10,7 +10,7 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true
    (Discord #install-help, 2026-09-19). Every change on the admin card now re-reads it. */
 const mocks = vi.hoisted(() => ({
   refreshConfig: vi.fn(async () => ({})),
-  calls: [],
+  calls: [], bodies: [],
   // The shape GET /api/admin/coach answers with (api/coach/routes.js), trimmed to one provider.
   status: {
     disabledByEnv: false, enabled: false, provider: 'anthropic',
@@ -26,7 +26,7 @@ vi.mock('../lib/api.js', () => ({
   api: async (path, opts) => {
     mocks.calls.push([path, opts?.method || 'GET'])
     if (path === '/api/admin/coach') return structuredClone(mocks.status)
-    if (path === '/api/admin/coach/config') { mocks.status.enabled = JSON.parse(opts.body).enabled; return { ok: true } }
+    if (path === '/api/admin/coach/config') { const b = JSON.parse(opts.body); if ('enabled' in b) mocks.status.enabled = b.enabled; if ('region' in b) mocks.status.region = b.region; mocks.bodies.push(b); return { ok: true } }
     return {}
   },
 }))
@@ -83,5 +83,26 @@ describe('AdminCoach extra headers', async () => {
     expect(parseHeadersText('   \n  ')).toEqual({ headers: null })
     expect(parseHeadersText('no-colon-here').error).toBeTruthy()
     expect(parseHeadersText('name-only:').error).toBeTruthy()
+  })
+})
+
+describe('AdminCoach declares where the provider handles the data (X1)', () => {
+  it('shows what is declared and sends the change, empty to clear it', async () => {
+    mocks.status.region = 'eee'; mocks.bodies.length = 0
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    mounted.push({ root, host })
+    act(() => root.render(<AdminCoach />))
+    await flush()
+    const select = host.querySelector('select[aria-label="Region"]')
+    expect(select.value).toBe('eee')
+    expect(host.textContent).toContain('cannot check it')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, '')
+      select.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    await flush()
+    expect(mocks.bodies.at(-1)).toEqual({ region: '' })
   })
 })
