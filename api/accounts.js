@@ -5,6 +5,9 @@ import { ADMIN_UIDS, FIRST_USER_ADMIN, PASSWORD_LOGIN } from './config.js';
 import { audit } from './modules/audit.js';
 
 const isAdmin = user => !!user && (user.admin === true || ADMIN_UIDS.includes(user.id));
+// The professional mark is independent of admin (an admin can hold both, and the first user of a
+// self-hosted instance usually does). Only an admin sets it; every /api/pro route re-checks it.
+const isProfessional = user => !!user && user.professional === true;
 // Checked synchronously right before db.users.push, with no await in between, so two
 // registrations racing each other cannot both see an empty instance.
 function claimFirstAdmin(req, user) {
@@ -19,6 +22,6 @@ const hasPassword = u => !!(u && u.pw && typeof u.pw.h === 'string');
 const passwordWayIn = u => PASSWORD_LOGIN && hasPassword(u);
 const acctKey = u => 'acct:' + u.id;
 const passkeyCount = u => db.creds.filter(c => c.userId === u.id).length;
-const publicUser = u => ({ id: u.id, name: u.name, admin: isAdmin(u) });
+const publicUser = u => ({ id: u.id, name: u.name, admin: isAdmin(u), professional: isProfessional(u) });
 
-export { isAdmin, claimFirstAdmin, hasPassword, passwordWayIn, acctKey, passkeyCount, publicUser };
+export { isAdmin, isProfessional, claimFirstAdmin, hasPassword, passwordWayIn, acctKey, passkeyCount, publicUser };

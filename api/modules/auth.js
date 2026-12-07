@@ -7,7 +7,7 @@ import { verifyError } from '../verify-error.js';
 import { dropDeviceLinks } from '../device-link.js';
 import { ORIGIN, RP_ID, RP_NAME, INVITE_ONLY, SESSION_DAYS } from '../config.js';
 import { db, saveDb } from '../storage.js';
-import { isAdmin, claimFirstAdmin } from '../accounts.js';
+import { claimFirstAdmin, publicUser } from '../accounts.js';
 import { json, readBody, text, b64uToBuf } from '../http.js';
 import { sessionVersion, makeSession, sessionOf, readSession, sessionCookie, clearCookie } from '../session.js';
 import { putChallenge, takeChallenge, pairings, makePairCode } from '../ceremonies.js';
@@ -27,7 +27,7 @@ const routes = {
     if (!s) return json(res, 401, { error: 'not signed in' });
     const { user } = s;
     const renew = s.bearer && s.exp - Date.now() < SESSION_DAYS * 86400000 / 2;
-    json(res, 200, { user: { id: user.id, name: user.name, admin: isAdmin(user) }, ...(renew ? { token: makeSession(user) } : {}) });
+    json(res, 200, { user: publicUser(user), ...(renew ? { token: makeSession(user) } : {}) });
   },
 
   'POST /api/register/options': async (req, res) => {
@@ -105,7 +105,7 @@ const routes = {
     });
     await saveDb();
     audit(req, 'auth.register.ok', { user, msg: invite ? invite.code : null });
-    json(res, 200, { user: { id: user.id, name: user.name, admin: isAdmin(user) } }, { 'Set-Cookie': sessionCookie(user) });
+    json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
   },
 
   'POST /api/login/options': async (req, res) => {
@@ -167,7 +167,7 @@ const routes = {
       return json(res, 403, { error: 'this account has been disabled', code: 'disabled' });
     }
     audit(req, 'auth.login.ok', { user });
-    json(res, 200, { user: { id: user.id, name: user.name, admin: isAdmin(user) } }, { 'Set-Cookie': sessionCookie(user) });
+    json(res, 200, { user: publicUser(user) }, { 'Set-Cookie': sessionCookie(user) });
   },
 
   // Reads the session purely so the sign-out can be recorded; the cookie is cleared either way.
@@ -226,7 +226,7 @@ const routes = {
       return json(res, 400, { error: 'invalid or expired code', code: 'pair-invalid' });
     }
     audit(req, 'auth.pair.ok', { user });
-    json(res, 200, { token: makeSession(user), user: { id: user.id, name: user.name, admin: isAdmin(user) } });
+    json(res, 200, { token: makeSession(user), user: publicUser(user) });
   },
 };
 
