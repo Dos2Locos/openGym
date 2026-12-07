@@ -66,7 +66,8 @@ test('declining a request and breaking a link both end it for good, and the next
   const b = await h.link(PRO, ATH, ['training']);
   assert.notEqual(b.id, a.id);
   assert.equal((await h.call('DELETE', `/api/me/pro/links/${b.id}`, ATH)).status, 200);
-  assert.deepEqual((await h.call('GET', '/api/me/pro', ATH)).body, { links: [], ended: [] }, 'what the athlete ended is not repeated back');
+  const mineNow = (await h.call('GET', '/api/me/pro', ATH)).body;
+  assert.deepEqual([mineNow.links, mineNow.ended], [[], []], 'what the athlete ended is not repeated back');
   const c = await h.link(PRO, ATH);
   assert.deepEqual((await h.call('GET', '/api/me/pro', ATH)).body.links.map(x => [x.id, x.scopes]), [[c.id, []]]);
   const ev = (await storedAudit(h.dataDir)).map(e => e.ev).filter(e => e.startsWith('pro.link'));

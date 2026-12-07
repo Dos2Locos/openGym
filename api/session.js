@@ -2,7 +2,7 @@
 import crypto from 'node:crypto';
 import { SECRET, db, professionalStore } from './storage.js';
 import { SESSION_DAYS, SECURE } from './config.js';
-import { isAdmin, isProfessional } from './accounts.js';
+import { isAdmin, isProfessional, isAdult } from './accounts.js';
 import { json } from './http.js';
 import { audit } from './modules/audit.js';
 
@@ -112,6 +112,12 @@ async function authorizeProfessional(req, res, athleteId, scope) {
   const link = await professionalStore().liveLink(me.id, String(athleteId));
   if (!link || link.status !== 'active') return refuse('no-link');
   if (!link.scopes.includes(scope)) return refuse('no-scope');
+  // `health` needs more than the scope (X1): a standing grant of the current notice, and the
+  // athlete's declaration of being an adult. Without either the scope reads as not granted.
+  if (scope === 'health') {
+    const athlete = db.users.find(u => u.id === link.athleteId);
+    if (!isAdult(athlete) || !(await professionalStore().healthGranted(link.athleteId, me.id))) return refuse('no-health-consent');
+  }
   return { me, link };
 }
 const expireCookie = name => `${name}=; Path=/; Max-Age=0; HttpOnly;${SECURE} SameSite=Lax`;

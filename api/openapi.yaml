@@ -350,18 +350,24 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name]
+              required: [name, age14]
               properties:
                 name:
                   type: string
                   maxLength: 40
                   description: Display name for the new profile (trimmed, max 40 chars).
+                age14:
+                  type: boolean
+                  description: >-
+                    The declaration of being at least 14 years old. Must be `true`: without it
+                    the server answers 400 `age14` and creates nothing. Only that it was made
+                    and when is stored, never a birth date.
                 code:
                   type: string
                   description: >-
                     Invite code, required (and validated) only when the instance
                     runs with INVITE_ONLY. Compared case-insensitively.
-            example: { name: "Ada", code: "3F9C21A07B54D688" }
+            example: { name: "Ada", age14: true, code: "3F9C21A07B54D688" }
       responses:
         '200':
           description: Ceremony options.
@@ -376,7 +382,7 @@ paths:
                   options:
                     $ref: '#/components/schemas/WebAuthnRegistrationOptions'
         '400':
-          description: '`name` missing/empty.'
+          description: '`name` missing/empty, or the age declaration is missing (`code: age14`).'
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Error' }
@@ -739,13 +745,14 @@ paths:
           application/json:
             schema:
               type: object
-              required: [name, password]
+              required: [name, password, age14]
               properties:
                 name: { type: string, maxLength: 40 }
+                age14: { type: boolean, description: "The declaration of being at least 14 years old; must be true, or the server answers 400 `age14` and creates nothing." }
                 password: { type: string, minLength: 10, maxLength: 256 }
                 code: { type: string, description: Invite code (INVITE_ONLY only). }
                 email: { type: string, maxLength: 254, description: Optional sign-in e-mail. }
-            example: { name: "Ada", password: "correct horse battery staple", code: "3F9C21A07B54D688" }
+            example: { name: "Ada", age14: true, password: "correct horse battery staple", code: "3F9C21A07B54D688" }
       responses:
         '200':
           description: Registered and signed in. The session cookie is set.
@@ -2294,8 +2301,70 @@ paths:
               schema:
                 type: object
                 properties:
+                  healthNotice:
+                    type: object
+                    description: The current version of the health notice and whether this account has declared being of age.
+                    properties: { version: { type: integer }, adult: { type: boolean } }
                   links: { type: array, items: { $ref: '#/components/schemas/ProLinkAthlete' } }
                   ended: { type: array, items: { $ref: '#/components/schemas/ProLinkAthlete' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/me/pro/access:
+    get:
+      tags: [professional]
+      operationId: meProAccess
+      summary: Who has read my data
+      description: |
+        The athlete's own record of professional reads, newest first, in pages. The athlete is
+        always the session's account: there is no parameter to ask for another. Pass `next` of the
+        previous page as `before` for the following one.
+      parameters:
+        - { name: before, in: query, required: false, schema: { type: string }, description: The `next` of the previous page. }
+        - { name: limit, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '200':
+          description: A page of the record.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entries:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        ts: { type: string }
+                        professionalId: { type: string }
+                        professionalName: { type: string, description: The professional's name at the time of the read. }
+                        scope: { type: string, enum: [training, health] }
+                        route: { type: string }
+                  next: { oneOf: [{ type: integer }, { type: 'null' }], description: Null on the last page. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/me/pro/access/export:
+    get:
+      tags: [professional]
+      operationId: meProAccessExport
+      summary: Download my access record and health consents
+      description: |
+        A JSON file with every access to the caller's data and every grant or withdrawal of the
+        `health` scope, with dates, professionals and scopes. Only the caller's own rows, and no
+        operator is involved. Audited (`pro.access.export`).
+      responses:
+        '200':
+          description: The file (`Content-Disposition: attachment`).
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  exportedAt: { type: string }
+                  athlete: { type: object, properties: { id: { type: string }, name: { type: string } } }
+                  healthNoticeVersion: { type: integer }
+                  accesses: { type: array, items: { type: object } }
+                  consents: { type: array, items: { type: object } }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /api/me/pro/links/{id}:
@@ -2320,6 +2389,8 @@ paths:
               required: [scopes]
               properties:
                 scopes: { type: array, items: { type: string, enum: [training, health] } }
+                healthNotice: { type: integer, description: "The version of the health notice the athlete accepted. Required to grant `health` unless a grant of the current version already stands." }
+                adult: { type: boolean, description: "The declaration of being of age. Required, once per account, to grant `health`; recorded when the request goes ahead." }
       responses:
         '200':
           description: The link as it is now.
@@ -2329,7 +2400,7 @@ paths:
                 type: object
                 properties:
                   link: { $ref: '#/components/schemas/ProLinkAthlete' }
-        '400': { description: "`scopes` is not a list of known scopes.", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '400': { description: "`scopes` is not a list of known scopes, or `health` was sent without the current notice version (`code: notice`) or, on an account that never declared it, without `adult: true` (`code: adult`). Nothing changes.", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: "Not this account's link, or no such link (the same answer for both).", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { description: The link was already ended., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
@@ -2457,6 +2528,8 @@ paths:
               properties:
                 code: { type: string, description: "The value, in any case; spaces and dashes are ignored." }
                 scopes: { type: array, items: { type: string, enum: [training, health] }, description: What the athlete shares; empty or absent shares nothing. }
+                healthNotice: { type: integer, description: The version of the health notice accepted; required with `health`. }
+                adult: { type: boolean, description: The declaration of being of age; required with `health` on an account that has not made it. }
       responses:
         '200':
           description: The active link.
@@ -4308,6 +4381,7 @@ components:
         id: { type: string }
         status: { type: string, enum: [pending, active, revoked] }
         scopes: { type: array, items: { type: string, enum: [training, health] } }
+        healthStanding: { type: boolean, description: "Only on the athlete's own list: `health` is in `scopes` and a grant of the current notice stands. False with `health` in `scopes` means an acceptance is pending (the notice changed, or the link predates it)." }
         requestedBy: { type: string, enum: [admin, athlete] }
         createdAt: { type: string }
         consentedAt: { oneOf: [{ type: string }, { type: 'null' }] }

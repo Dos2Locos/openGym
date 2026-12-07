@@ -34,6 +34,12 @@ const routes = {
     const body = await readBody(req);
     const name = text(body.name).trim().slice(0, 40);
     if (!name) return json(res, 400, { error: 'name required' });
+    // The declaration of being at least 14 (X1, design.md D12): no account without it, and a
+    // client that does not send it cannot register. Only that it was made is kept, never a birth date.
+    if (body.age14 !== true) {
+      audit(req, 'auth.register.denied', { ok: false, name, msg: 'age-declaration-missing' });
+      return json(res, 400, { error: 'you must declare that you are at least 14 years old', code: 'age14' });
+    }
     const code = text(body.code).trim().toUpperCase();
     if (INVITE_ONLY && !db.invites.some(i => i.code === code && !i.usedBy && !i.revoked)) {
       // The rejected code itself is never recorded — a near-miss guess in the log is a liability.
@@ -48,14 +54,14 @@ const routes = {
       authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
       excludeCredentials: []
     });
-    const cid = putChallenge({ kind: 'register', challenge: options.challenge, name, uid, code });
+    const cid = putChallenge({ kind: 'register', challenge: options.challenge, name, uid, code, age14: true });
     json(res, 200, { cid, options });
   },
 
   'POST /api/register/verify': async (req, res) => {
     const body = await readBody(req);
     const c = takeChallenge(body.cid);
-    if (!c || c.kind !== 'register' || !c.uid) {
+    if (!c || c.kind !== 'register' || !c.uid || c.age14 !== true) {
       auditFail(req, 'auth.register.fail', { ok: false, msg: 'challenge-expired' });
       return json(res, 400, { error: 'challenge expired, try again', code: 'challenge-expired' });
     }
@@ -92,6 +98,7 @@ const routes = {
       }
     }
     const user = { id: c.uid, name: c.name, created: new Date().toISOString() };
+    user.age14 = user.created;
     if (invite) { user.invitedBy = invite.code; invite.usedBy = user.id; invite.usedAt = user.created; }
     claimFirstAdmin(req, user);
     db.users.push(user);

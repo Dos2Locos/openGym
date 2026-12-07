@@ -15,6 +15,10 @@ function claimFirstAdmin(req, user) {
   user.admin = true;
   audit(req, 'admin.first-user', { user });
 }
+// The declarations of age (X1, design.md D12): only that it was made and when, never a birth date.
+// `age14` is made at sign-up; `adult` once, when a health consent is first given, and counts for
+// every health consent of the account. Accounts older than the rule have neither.
+const isAdult = user => !!user && typeof user.adult === 'string' && user.adult !== '';
 const hasPassword = u => !!(u && u.pw && typeof u.pw.h === 'string');
 // A password that counts for anything: one the instance still lets people sign in with. With
 // PASSWORD_LOGIN off, a password kept from when it was on neither signs in nor proves anything
@@ -24,4 +28,4 @@ const acctKey = u => 'acct:' + u.id;
 const passkeyCount = u => db.creds.filter(c => c.userId === u.id).length;
 const publicUser = u => ({ id: u.id, name: u.name, admin: isAdmin(u), professional: isProfessional(u) });
 
-export { isAdmin, isProfessional, claimFirstAdmin, hasPassword, passwordWayIn, acctKey, passkeyCount, publicUser };
+export { isAdmin, isProfessional, isAdult, claimFirstAdmin, hasPassword, passwordWayIn, acctKey, passkeyCount, publicUser };

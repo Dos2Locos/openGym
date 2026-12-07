@@ -6,6 +6,9 @@ import crypto from 'node:crypto';
 import { withTx } from './pool.js';
 
 export const SCOPES = ['training', 'health'];
+// The version of the notice an athlete accepts to share `health` (X1, design.md D3). Raising it
+// makes every earlier acceptance stop counting until the athlete accepts the new text.
+export const HEALTH_NOTICE_VERSION = 1;
 export const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';   // Crockford base32: no I, L, O, U
 export const CODE_LENGTH = 12;
 export const CODE_DEFAULT_DAYS = 14;
@@ -67,30 +70,66 @@ export function createProfessionalStore(pool) {
   const forAthlete = (uid, { revoked = false } = {}) => listBy('athlete_id', uid, revoked);
   const listAll = async () => (await pool.query(`SELECT ${LINK} FROM professional_links WHERE status <> 'revoked' ORDER BY created_at, id`)).rows;
 
+  /**
+   * Whether `athleteId` has a standing grant of `health` to `professionalId` for the current notice:
+   * the latest entry of the pair is a grant, and of this version. `q` is the pool or a transaction.
+   */
+  async function healthGranted(athleteId, professionalId, q = pool, version = HEALTH_NOTICE_VERSION) {
+    const { rows } = await q.query(
+      `SELECT action, notice_version FROM health_consents WHERE athlete_id = $1 AND professional_id = $2 ORDER BY id DESC LIMIT 1`,
+      [athleteId, professionalId]);
+    return !!rows[0] && rows[0].action === 'grant' && rows[0].notice_version === version;
+  }
+  const writeConsent = (c, athleteId, professionalId, action, version) => c.query(
+    `INSERT INTO health_consents (athlete_id, professional_id, action, notice_version) VALUES ($1, $2, $3, $4)`,
+    [athleteId, professionalId, action, version]);
+
+  /**
+   * Brings the consent log in line with the scopes a link now has, inside the transaction that
+   * changed them: `health` newly present (or present under an older notice) writes a grant of
+   * `noticeVersion`; `health` gone while a grant stands writes a withdrawal. `training` writes
+   * nothing. A grant without a notice version is a bug in the caller, and fails the transaction.
+   */
+  async function syncConsent(c, link, scopes, noticeVersion) {
+    const standing = await healthGranted(link.athleteId, link.professionalId, c);
+    if (scopes.includes('health')) {
+      if (standing) return;
+      if (noticeVersion !== HEALTH_NOTICE_VERSION) throw new RangeError('granting health needs the current notice version');
+      await writeConsent(c, link.athleteId, link.professionalId, 'grant', noticeVersion);
+    } else {
+      const { rows } = await c.query(
+        `SELECT action FROM health_consents WHERE athlete_id = $1 AND professional_id = $2 ORDER BY id DESC LIMIT 1`, [link.athleteId, link.professionalId]);
+      if (rows[0]?.action === 'grant') await writeConsent(c, link.athleteId, link.professionalId, 'revoke', HEALTH_NOTICE_VERSION);
+    }
+  }
+
   /** The athlete accepts a pending link and chooses its scopes. Null when it is not theirs or not pending. */
-  async function accept(id, athleteId, scopes) {
-    const { rows } = await pool.query(
+  const accept = (id, athleteId, scopes, { noticeVersion } = {}) => withTx(pool, async c => {
+    const { rows } = await c.query(
       `UPDATE professional_links SET status = 'active', scopes = $3, consented_at = now()
        WHERE id = $1 AND athlete_id = $2 AND status = 'pending' RETURNING ${LINK}`,
       [id, athleteId, cleanScopes(scopes)]);
+    if (rows[0]) await syncConsent(c, rows[0], rows[0].scopes, noticeVersion);
     return rows[0] || null;
-  }
+  });
 
   /** The athlete replaces the scopes of an active link (removing one never breaks the link). */
-  async function setScopes(id, athleteId, scopes) {
-    const { rows } = await pool.query(
+  const setScopes = (id, athleteId, scopes, { noticeVersion } = {}) => withTx(pool, async c => {
+    const { rows } = await c.query(
       `UPDATE professional_links SET scopes = $3 WHERE id = $1 AND athlete_id = $2 AND status = 'active' RETURNING ${LINK}`,
       [id, athleteId, cleanScopes(scopes)]);
+    if (rows[0]) await syncConsent(c, rows[0], rows[0].scopes, noticeVersion);
     return rows[0] || null;
-  }
+  });
 
   /** Breaks or declines a link. `by` is the account that did it. Null when it was already revoked or does not exist. */
-  async function revoke(id, by) {
-    const { rows } = await pool.query(
+  const revoke = (id, by) => withTx(pool, async c => {
+    const { rows } = await c.query(
       `UPDATE professional_links SET status = 'revoked', scopes = '{}', revoked_at = now(), revoked_by = $2
        WHERE id = $1 AND status <> 'revoked' RETURNING ${LINK}`, [id, by]);
+    if (rows[0]) await syncConsent(c, rows[0], [], HEALTH_NOTICE_VERSION);
     return rows[0] || null;
-  }
+  });
 
   /** Withdraws a pending link (admin, professional). Null when it is active, revoked or missing. */
   async function withdrawPending(id) {
@@ -150,7 +189,7 @@ export function createProfessionalStore(pool) {
    * transaction, so a failure leaves the code as it was. Null for an unusable code, a code of the
    * athlete's own, or a pair that already has a live link (the use is not spent then either).
    */
-  async function redeem(raw, athleteId, scopes) {
+  async function redeem(raw, athleteId, scopes, { noticeVersion } = {}) {
     const NONE = new Error('no redemption');
     return withTx(pool, async c => {
       const code = await spendCode(raw, c);
@@ -160,6 +199,7 @@ export function createProfessionalStore(pool) {
          VALUES ($1, $2, $3, 'active', $4, 'athlete', now()) ON CONFLICT DO NOTHING RETURNING ${LINK}`,
         [newId(), code.professionalId, athleteId, cleanScopes(scopes)]);
       if (!rows.length) throw NONE;
+      await syncConsent(c, rows[0], rows[0].scopes, noticeVersion);
       return rows[0];
     }).catch(e => { if (e === NONE) return null; throw e; });
   }
@@ -186,6 +226,9 @@ export function createProfessionalStore(pool) {
         `SELECT scopes FROM professional_links WHERE professional_id = $1 AND athlete_id = $2 AND status = 'active' FOR SHARE`,
         [professionalId, athleteId]);
       if (!rows.length || !rows[0].scopes.includes(scope)) return { denied: true };
+      // `health` also needs a standing grant of the current notice (X1): a link that carries the
+      // scope without one, from before the notice or under an older text, reads as not granted.
+      if (scope === 'health' && !(await healthGranted(athleteId, professionalId, c))) return { denied: true };
       await logAccess(c, { professionalId, athleteId, professionalName, athleteName, scope, route });
       const st = await c.query('SELECT doc FROM athlete_state WHERE user_id = $1', [athleteId]);
       return { doc: st.rows[0]?.doc ?? null };
@@ -195,6 +238,53 @@ export function createProfessionalStore(pool) {
     `SELECT id, ts, professional_id AS "professionalId", professional_name AS "professionalName", scope, route
      FROM professional_access_log WHERE athlete_id = $1 ORDER BY ts DESC, id DESC LIMIT $2`, [athleteId, limit])).rows;
 
-  return { requestLink, getLink, liveLink, forProfessional, forAthlete, listAll, accept, setScopes, revoke,
+  /**
+   * A page of one athlete's access record, newest first. `before` is the id of the last entry of
+   * the previous page. The athlete is always the caller's own: there is no way to ask for another.
+   */
+  async function accessPage(athleteId, { before = null, limit = 50 } = {}) {
+    const n = Math.min(200, Math.max(1, Math.trunc(Number(limit)) || 50));
+    const { rows } = await pool.query(
+      `SELECT id, ts, professional_id AS "professionalId", professional_name AS "professionalName", scope, route
+       FROM professional_access_log WHERE athlete_id = $1 AND ($2::bigint IS NULL OR id < $2::bigint)
+       ORDER BY id DESC LIMIT $3`, [athleteId, before, n + 1]);
+    const more = rows.length > n;
+    const page = rows.slice(0, n).map(r => ({ ...r, id: Number(r.id) }));
+    return { entries: page, next: more ? page[page.length - 1].id : null };
+  }
+
+  /** Everything the athlete may download: every access and every consent entry about them. */
+  async function exportFor(athleteId) {
+    const [acc, con] = await Promise.all([
+      pool.query(
+        `SELECT id, ts, professional_id AS "professionalId", professional_name AS "professionalName", scope, route
+         FROM professional_access_log WHERE athlete_id = $1 ORDER BY id`, [athleteId]),
+      pool.query(
+        `SELECT id, ts, professional_id AS "professionalId", action, notice_version AS "noticeVersion"
+         FROM health_consents WHERE athlete_id = $1 ORDER BY id`, [athleteId])
+    ]);
+    const ids = new Set(con.rows.map(r => r.professionalId));
+    const names = new Map(acc.rows.map(r => [r.professionalId, r.professionalName]));
+    return {
+      accesses: acc.rows.map(r => ({ ...r, id: Number(r.id) })),
+      consents: con.rows.map(r => ({ ...r, id: Number(r.id), professionalName: names.get(r.professionalId) ?? null }))
+    };
+  }
+
+  /** Deletes access entries older than `days` days (the retention, PRO_ACCESS_RETENTION_DAYS). */
+  async function pruneAccess(days, now = Date.now()) {
+    if (!(days > 0)) return 0;
+    const r = await pool.query('DELETE FROM professional_access_log WHERE ts < $1', [new Date(now - days * DAY_MS)]);
+    return r.rowCount;
+  }
+
+  /** Counts for the operator: how many entries and consents there are, never whose. */
+  async function totals() {
+    const { rows } = await pool.query(
+      `SELECT (SELECT count(*)::int FROM professional_access_log) AS accesses, (SELECT count(*)::int FROM health_consents) AS consents`);
+    return rows[0];
+  }
+
+  return { healthGranted, accessPage, exportFor, pruneAccess, totals, requestLink, getLink, liveLink, forProfessional, forAthlete, listAll, accept, setScopes, revoke,
     withdrawPending, countFor, createCode, listCodes, revokeCode, spendCode, redeem, logAccess, readStateLogged, accessFor };
 }

@@ -196,3 +196,12 @@ export async function plantState(dataDir, uid, S) {
 export async function storedAudit(dataDir) { return (await readDb(await serverDb(dataDir))).audit; }
 /** The same, one JSON object per line — what audit.log used to read like. */
 export async function storedAuditText(dataDir) { return (await storedAudit(dataDir)).map(r => JSON.stringify(r)).join('\n'); }
+
+/* Sign-up needs the declaration of being at least 14 (X1, design.md D12), and the server refuses a
+   client that does not send it. Tests that register people are not about that, so the request
+   helpers add it to a sign-up body; a test that is about it sets `age14` itself (even to
+   `undefined`... as `null`, which the server reads as not declared) and is left alone. */
+export function withAge14(route, body) {
+  if (!/^\/api\/register\/(options|password)$/.test(route) || !body || typeof body !== 'object' || 'age14' in body) return body;
+  return { ...body, age14: true };
+}

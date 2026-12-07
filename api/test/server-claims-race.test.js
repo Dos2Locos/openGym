@@ -12,7 +12,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { boundPort } from './helpers.mjs';
+import { boundPort, withAge14 } from './helpers.mjs';
 
 const API = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ORIGIN = 'http://localhost:8080';
@@ -39,7 +39,7 @@ async function startServer(t, { env = {}, invites = [] } = {}) {
       method: 'POST',
       // A different address each, so the sign-up throttle never decides the outcome.
       headers: { 'Content-Type': 'application/json', 'Sec-Fetch-Site': 'same-origin', 'X-Forwarded-For': `198.51.100.${++ip % 250}` },
-      body: JSON.stringify({ password: PASSWORD, ...body })
+      body: JSON.stringify(withAge14('/api/register/password', { password: PASSWORD, ...body }))
     });
     return { status: r.status, body: await r.json() };
   };

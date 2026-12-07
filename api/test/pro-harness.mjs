@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import pg from 'pg';
+import { HEALTH_NOTICE_VERSION } from '../db/professional.js';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -58,7 +59,7 @@ export async function start(t, { env = {}, extraUsers = [] } = {}) {
   /** A link between the pair, as the admin asks for it, and (when `scopes` is given) accepted by the athlete. */
   h.link = async (pro, ath, scopes) => {
     const l = (await h.call('POST', '/api/admin/pro/links', ADMIN, { professionalId: pro, athleteId: ath })).body.link;
-    if (scopes) await h.call('PATCH', `/api/me/pro/links/${l.id}`, ath, { scopes });
+    if (scopes) await h.call('PATCH', `/api/me/pro/links/${l.id}`, ath, { scopes, ...(scopes.includes('health') ? { healthNotice: HEALTH_NOTICE_VERSION, adult: true } : {}) });
     return l;
   };
   h.stackFrames = () => h.log.split('\n').filter(l => /^\s+at /.test(l)).length;

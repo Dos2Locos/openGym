@@ -8,8 +8,8 @@
 // The mark lives in the account record (db.users, saved with saveDb); links, codes and the access
 // record are rows of their own (db/professional.js) read straight from the database.
 import { db, saveDb, professionalStore } from '../storage.js';
-import { isProfessional } from '../accounts.js';
-import { SCOPES, CODE_DEFAULT_DAYS, CODE_MAX_DAYS } from '../db/professional.js';
+import { isProfessional, isAdult } from '../accounts.js';
+import { SCOPES, CODE_DEFAULT_DAYS, CODE_MAX_DAYS, HEALTH_NOTICE_VERSION } from '../db/professional.js';
 import { json, readBody, text } from '../http.js';
 import { requireAdmin, readSession, authorizeProfessional } from '../session.js';
 import { projectTraining, DEFAULT_SESSIONS } from '../pro/training.js';
@@ -54,6 +54,25 @@ const deny = (req, res, user, why) => { audit(req, 'pro.denied', { ok: false, us
 function parseScopes(v) {
   if (!Array.isArray(v) || !v.every(x => SCOPES.includes(x))) return null;
   return [...new Set(v)];
+}
+
+/**
+ * What granting `health` asks of the athlete (X1): the current notice accepted by version, and
+ * the declaration of being an adult once per account. Returns the refusal, or null when the
+ * scopes need nothing (no `health`, or a grant of the current notice already stands). A declaration
+ * sent here is recorded only once the whole request is going ahead (`declare`).
+ */
+function healthGate(body, athlete, scopes, standing) {
+  if (!scopes.includes('health') || standing) return null;
+  if (body.healthNotice !== HEALTH_NOTICE_VERSION) return { code: 'notice', error: 'sharing health needs the current health notice accepted' };
+  if (!isAdult(athlete) && body.adult !== true) return { code: 'adult', error: 'sharing health needs the declaration of being of age' };
+  return null;
+}
+/** Records the declaration of being of age, once. */
+async function declareAdult(athlete) {
+  if (isAdult(athlete)) return;
+  athlete.adult = new Date().toISOString();
+  await saveDb();
 }
 
 /** A link as its athlete sees it. */
@@ -126,9 +145,15 @@ const routes = {
   'GET /api/me/pro': async (req, res) => {
     const me = requireUser(req, res); if (!me) return;
     const mine = await professionalStore().forAthlete(me.id, { revoked: true });
+    // Which links carry `health` under a grant that still counts (an older notice shows as pending).
+    const stand = new Set();
+    for (const l of mine) if (l.status === 'active' && l.scopes.includes('health') && await professionalStore().healthGranted(me.id, l.professionalId)) stand.add(l.professionalId);
     const now = Date.now();
     json(res, 200, {
-      links: mine.filter(l => l.status !== 'revoked').map(athleteView),
+      // The version of the health notice and whether this account has declared being of age, so
+      // the screen knows what to ask for and which accepted versions have gone stale.
+      healthNotice: { version: HEALTH_NOTICE_VERSION, adult: isAdult(me) },
+      links: mine.filter(l => l.status !== 'revoked').map(l => ({ ...athleteView(l), healthStanding: l.scopes.includes('health') && stand.has(l.professionalId) })),
       // What the other side ended (a professional breaking a link, or taking back a request), so
       // the athlete is told rather than left wondering; what they ended themselves is not repeated.
       ended: mine.filter(l => l.status === 'revoked' && l.revokedBy !== me.id && now - new Date(l.revokedAt) < ENDED_VISIBLE_MS).map(athleteView)
@@ -147,10 +172,37 @@ const routes = {
     if (!link || link.athleteId !== me.id) return json(res, 403, DENIED);
     if (link.status === 'revoked') return json(res, 404, { error: 'no such link' });
     const accepting = link.status === 'pending';
-    const done = accepting ? await pro.accept(link.id, me.id, scopes) : await pro.setScopes(link.id, me.id, scopes);
+    // A grant of the current notice already stands on this link (so keeping `health` asks nothing).
+    const standing = !accepting && link.scopes.includes('health') && isAdult(me) && await pro.healthGranted(me.id, link.professionalId);
+    const refusal = healthGate(body, me, scopes, standing);
+    if (refusal) return json(res, 400, refusal);
+    const noticeVersion = scopes.includes('health') ? HEALTH_NOTICE_VERSION : undefined;
+    if (scopes.includes('health')) await declareAdult(me);
+    const done = accepting ? await pro.accept(link.id, me.id, scopes, { noticeVersion }) : await pro.setScopes(link.id, me.id, scopes, { noticeVersion });
     if (!done) return json(res, 409, { error: 'the link changed, reload and try again' });
-    audit(req, accepting ? 'pro.link.accept' : 'pro.link.scopes', { user: me, target: userById(link.professionalId) || { id: link.professionalId }, msg: scopes.join(',') || 'none' });
+    const target = userById(link.professionalId) || { id: link.professionalId };
+    audit(req, accepting ? 'pro.link.accept' : 'pro.link.scopes', { user: me, target, msg: scopes.join(',') || 'none' });
+    if (scopes.includes('health') && !standing) audit(req, 'pro.health.grant', { user: me, target, msg: 'v' + HEALTH_NOTICE_VERSION });
+    else if (!scopes.includes('health') && !accepting && link.scopes.includes('health')) audit(req, 'pro.health.revoke', { user: me, target });
     json(res, 200, { link: athleteView(done) });
+  },
+
+  // The athlete's own access record (X1): who read what of theirs and when. The athlete is always
+  // the session's; there is no way to ask for another, so there is nothing to check.
+  'GET /api/me/pro/access': async (req, res) => {
+    const me = requireUser(req, res); if (!me) return;
+    const q = new URL(req.url, 'http://x').searchParams;
+    const before = q.get('before');
+    json(res, 200, await professionalStore().accessPage(me.id, { before: /^\d{1,15}$/.test(before || '') ? before : null, limit: q.get('limit') }));
+  },
+
+  // Everything about the account in one readable file: the accesses and the health consents.
+  'GET /api/me/pro/access/export': async (req, res) => {
+    const me = requireUser(req, res); if (!me) return;
+    const data = await professionalStore().exportFor(me.id);
+    audit(req, 'pro.access.export', { user: me });
+    json(res, 200, { exportedAt: new Date().toISOString(), athlete: { id: me.id, name: me.name }, healthNoticeVersion: HEALTH_NOTICE_VERSION, ...data },
+      { 'Content-Disposition': 'attachment; filename="opengym-who-saw-my-data.json"' });
   },
 
   // Declines a request or breaks a live link; either way it ends as `revoked` and is never reopened.
@@ -163,6 +215,7 @@ const routes = {
     const done = await pro.revoke(link.id, me.id);
     if (!done) return json(res, 404, { error: 'no such link' });
     audit(req, link.status === 'pending' ? 'pro.link.decline' : 'pro.link.revoke', { user: me, target: userById(link.professionalId) || { id: link.professionalId } });
+    if (link.scopes.includes('health')) audit(req, 'pro.health.revoke', { user: me, target: userById(link.professionalId) || { id: link.professionalId } });
     json(res, 200, { ok: true });
   },
 
@@ -214,8 +267,13 @@ const routes = {
     // Counted as a failure before the answer is known, so redemptions sent side by side cannot
     // all start under one allowance; taken back below when the code turns out to be good.
     const byAcct = ACCOUNT_FAILS.attempt(acct), byAddr = ADDR_FAILS.attempt(addr);
+    // The health notice and the age declaration are asked before the code is spent: a refusal
+    // for them is the caller's to fix and says nothing about the code.
+    const refusal = healthGate(body, me, scopes, false);
+    if (refusal) { byAcct.undo(); byAddr.undo(); return json(res, 400, refusal); }
+    if (scopes.includes('health')) await declareAdult(me);
     let link;
-    try { link = await professionalStore().redeem(body.code, me.id, scopes); }
+    try { link = await professionalStore().redeem(body.code, me.id, scopes, { noticeVersion: scopes.includes('health') ? HEALTH_NOTICE_VERSION : undefined }); }
     catch (e) { byAcct.undo(); byAddr.undo(); throw e; }
     if (!link) {
       audit(req, 'pro.code.fail', { ok: false, user: me });
@@ -224,6 +282,7 @@ const routes = {
     }
     ACCOUNT_FAILS.clear(acct); byAddr.undo();
     audit(req, 'pro.code.redeem', { user: me, target: userById(link.professionalId) || { id: link.professionalId }, msg: scopes.join(',') || 'none' });
+    if (scopes.includes('health')) audit(req, 'pro.health.grant', { user: me, target: userById(link.professionalId) || { id: link.professionalId }, msg: 'v' + HEALTH_NOTICE_VERSION });
     json(res, 200, { link: athleteView(link) });
   },
 
@@ -266,4 +325,16 @@ const routes = {
   }
 };
 
-export const create = () => ({ routes });
+// The retention of the access record (X1, design.md D4): none unless the operator sets it, and
+// independent of AUDIT_*. Pruned once at start and then hourly.
+const RETENTION_DAYS = () => Math.max(0, +(process.env.PRO_ACCESS_RETENTION_DAYS || 0) || 0);
+export async function pruneAccessRecord() {
+  const days = RETENTION_DAYS();
+  return days ? professionalStore().pruneAccess(days) : 0;
+}
+async function start() {
+  await pruneAccessRecord().catch(e => console.error('access record: prune failed', e.message));
+  setInterval(() => pruneAccessRecord().catch(e => console.error('access record: prune failed', e.message)), 3600000).unref();
+}
+
+export const create = () => ({ routes, start });
