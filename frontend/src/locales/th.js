@@ -2649,4 +2649,9 @@ export default {
   '{0} events': '{0} เหตุการณ์',
   'kept for {0} day': 'เก็บไว้ {0} วัน',
   'kept for {0} days': 'เก็บไว้ {0} วัน',
+  'Gave an account the professional mark': 'ให้เครื่องหมายผู้เชี่ยวชาญแก่บัญชี',
+  'Took the professional mark from an account': 'ถอนเครื่องหมายผู้เชี่ยวชาญออกจากบัญชี',
+  'Asked an athlete to link with a professional': 'ขอให้ผู้ฝึกเชื่อมโยงกับผู้เชี่ยวชาญ',
+  'Withdrew a pending request to link with a professional': 'ยกเลิกคำขอเชื่อมโยงกับผู้เชี่ยวชาญที่รออยู่',
+  'It also removes their professional links ({0}) and codes ({1}).': 'จะลบการเชื่อมโยงกับผู้เชี่ยวชาญ ({0}) และรหัส ({1}) ของพวกเขาด้วย',
 }

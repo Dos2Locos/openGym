@@ -282,6 +282,22 @@ describe('a user\'s page', () => {
     expect(button(page, 'Disable account')).toBeTruthy()
   })
 
+  it('says what professional links and codes go with an account, only when there are any', async () => {
+    mocks.answers['/api/admin/user'] = { ...detail(), pro: { links: 2, codes: 1 } }
+    const page = open('/console/users/u1')
+    await settle()
+    act(() => button(page, 'Delete account').click())
+    expect(mocks.confirm.mock.calls[0][0].message).toMatch(/It also removes their professional links \(2\) and codes \(1\)\./)
+  })
+
+  it('does not mention professional links when the account has none', async () => {
+    mocks.answers['/api/admin/user'] = { ...detail(), pro: { links: 0, codes: 0 } }
+    const page = open('/console/users/u1')
+    await settle()
+    act(() => button(page, 'Delete account').click())
+    expect(mocks.confirm.mock.calls[0][0].message).not.toMatch(/professional/)
+  })
+
   it('offers no download of the user\'s data, and asks twice before deleting', async () => {
     const page = open('/console/users/u1')
     await settle()

@@ -2638,4 +2638,9 @@ export default {
   '{0} events': { one: '{0} zdarzenie', few: '{0} zdarzenia', many: '{0} zdarzeń' },
   'kept for {0} day': 'przechowywane przez {0} dzień',
   'kept for {0} days': { one: 'przechowywane przez {0} dzień', few: 'przechowywane przez {0} dni', many: 'przechowywane przez {0} dni' },
+  'Gave an account the professional mark': 'Nadał(a) kontu oznaczenie profesjonalisty',
+  'Took the professional mark from an account': 'Odebrał(a) kontu oznaczenie profesjonalisty',
+  'Asked an athlete to link with a professional': 'Poprosił(a) podopiecznego o powiązanie z profesjonalistą',
+  'Withdrew a pending request to link with a professional': 'Wycofał(a) oczekującą prośbę o powiązanie z profesjonalistą',
+  'It also removes their professional links ({0}) and codes ({1}).': 'Usuwa też ich powiązania z profesjonalistami ({0}) i kody ({1}).',
 }

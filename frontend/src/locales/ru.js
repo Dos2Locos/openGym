@@ -2642,4 +2642,9 @@ export default {
   '{0} events': { one: '{0} событие', few: '{0} события', many: '{0} событий' },
   'kept for {0} day': 'хранится {0} день',
   'kept for {0} days': { one: 'хранится {0} день', few: 'хранится {0} дня', many: 'хранится {0} дней' },
+  'Gave an account the professional mark': 'Присвоил(а) аккаунту отметку специалиста',
+  'Took the professional mark from an account': 'Снял(а) с аккаунта отметку специалиста',
+  'Asked an athlete to link with a professional': 'Попросил(а) подопечного связаться со специалистом',
+  'Withdrew a pending request to link with a professional': 'Отозвал(а) ожидающий запрос на связь со специалистом',
+  'It also removes their professional links ({0}) and codes ({1}).': 'Также удаляются их связи со специалистами ({0}) и коды ({1}).',
 }

@@ -2641,4 +2641,9 @@ export default {
   '{0} events': '{0} esemény',
   'kept for {0} day': '{0} napig megőrizve',
   'kept for {0} days': '{0} napig megőrizve',
+  'Gave an account the professional mark': 'Szakember jelölést adott egy fióknak',
+  'Took the professional mark from an account': 'Elvette egy fiók szakember jelölését',
+  'Asked an athlete to link with a professional': 'Megkért egy sportolót, hogy kapcsolódjon egy szakemberhez',
+  'Withdrew a pending request to link with a professional': 'Visszavont egy függőben lévő kapcsolatkérést egy szakemberrel',
+  'It also removes their professional links ({0}) and codes ({1}).': 'Eltávolítja a szakemberekkel való kapcsolataikat ({0}) és a kódjaikat ({1}) is.',
 }

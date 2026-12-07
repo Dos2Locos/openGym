@@ -2638,4 +2638,9 @@ export default {
   '{0} events': '{0} 个事件',
   'kept for {0} day': '保留 {0} 天',
   'kept for {0} days': '保留 {0} 天',
+  'Gave an account the professional mark': '授予账号专业人员标记',
+  'Took the professional mark from an account': '移除账号的专业人员标记',
+  'Asked an athlete to link with a professional': '请学员与专业人员建立关联',
+  'Withdrew a pending request to link with a professional': '撤回与专业人员的待处理关联请求',
+  'It also removes their professional links ({0}) and codes ({1}).': '同时会移除他们与专业人员的关联（{0}）和代码（{1}）。',
 }

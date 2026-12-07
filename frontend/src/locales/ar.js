@@ -2693,4 +2693,9 @@ export default {
   '{0} events': '{0} أحداث',
   'kept for {0} day': 'يُحتفظ به لمدة {0} يوم',
   'kept for {0} days': 'يُحتفظ به لمدة {0} أيام',
+  'Gave an account the professional mark': 'منح حسابًا صفة مهنيّ',
+  'Took the professional mark from an account': 'سحب صفة مهنيّ من حساب',
+  'Asked an athlete to link with a professional': 'طلب من رياضي الارتباط بمهنيّ',
+  'Withdrew a pending request to link with a professional': 'سحب طلب ارتباط معلّق بمهنيّ',
+  'It also removes their professional links ({0}) and codes ({1}).': 'كما يزيل روابطهم المهنية ({0}) ورموزهم ({1}).',
 }

@@ -2638,4 +2638,9 @@ export default {
   '{0} events': '{0} eventi',
   'kept for {0} day': 'conservato per {0} giorno',
   'kept for {0} days': 'conservato per {0} giorni',
+  'Gave an account the professional mark': 'Ha dato il contrassegno di professionista a un account',
+  'Took the professional mark from an account': 'Ha tolto il contrassegno di professionista a un account',
+  'Asked an athlete to link with a professional': 'Ha chiesto a un atleta di collegarsi a un professionista',
+  'Withdrew a pending request to link with a professional': 'Ha ritirato una richiesta di collegamento in sospeso con un professionista',
+  'It also removes their professional links ({0}) and codes ({1}).': 'Rimuove anche i loro collegamenti con i professionisti ({0}) e i loro codici ({1}).',
 }

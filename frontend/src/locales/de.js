@@ -2658,4 +2658,9 @@ export default {
   '{0} events': '{0} Ereignisse',
   'kept for {0} day': '{0} Tag aufbewahrt',
   'kept for {0} days': '{0} Tage aufbewahrt',
+  'Gave an account the professional mark': 'Einem Konto die Profi-Kennzeichnung gegeben',
+  'Took the professional mark from an account': 'Einem Konto die Profi-Kennzeichnung entzogen',
+  'Asked an athlete to link with a professional': 'Einen Athleten um die Verknüpfung mit einem Profi gebeten',
+  'Withdrew a pending request to link with a professional': 'Eine offene Verknüpfungsanfrage mit einem Profi zurückgezogen',
+  'It also removes their professional links ({0}) and codes ({1}).': 'Außerdem entfernt es ihre Profi-Verknüpfungen ({0}) und Codes ({1}).',
 }

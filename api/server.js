@@ -18,6 +18,7 @@ import * as push from './modules/push.js';
 import * as presence from './modules/presence.js';
 import * as equipment from './modules/equipment.js';
 import * as admin from './modules/admin.js';
+import * as professional from './modules/professional.js';
 import * as coach from './modules/coach.js';
 import * as media from './modules/media.js';
 
@@ -32,7 +33,7 @@ try {
   process.exit(1);
 }
 
-const modules = [audit, system, auth, passwords, passkeys, sync, push, presence, equipment, admin, coach, media]
+const modules = [audit, system, auth, passwords, passkeys, sync, push, presence, equipment, admin, professional, coach, media]
   .map(m => m.create());
 
 const routes = mergeRoutes(modules);

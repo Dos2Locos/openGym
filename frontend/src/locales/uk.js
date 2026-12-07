@@ -2635,4 +2635,9 @@ export default {
   '{0} events': { one: '{0} подія', few: '{0} події', many: '{0} подій' },
   'kept for {0} day': 'зберігається {0} день',
   'kept for {0} days': { one: 'зберігається {0} день', few: 'зберігається {0} дні', many: 'зберігається {0} днів' },
+  'Gave an account the professional mark': 'Надав(ла) акаунту позначку фахівця',
+  'Took the professional mark from an account': 'Зняв(ла) з акаунта позначку фахівця',
+  'Asked an athlete to link with a professional': 'Попросив(ла) підопічного зв’язатися зі фахівцем',
+  'Withdrew a pending request to link with a professional': 'Відкликав(ла) запит на зв’язок зі фахівцем, що очікував',
+  'It also removes their professional links ({0}) and codes ({1}).': 'Також видаляє їхні зв’язки зі фахівцями ({0}) і коди ({1}).',
 }

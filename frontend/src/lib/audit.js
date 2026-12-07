@@ -59,6 +59,12 @@ const LABELS = {
   'admin.password.reset': () => t('Issued a password reset code'),
   'admin.invite.create': () => t('Created an invite code'),
   'admin.invite.revoke': () => t('Revoked an invite code'),
+  // Professionals (B3): the mark, and the requests an admin makes. The athlete's answer and the
+  // professional's own moves are `pro.*` events.
+  'admin.professional.grant': () => t('Gave an account the professional mark'),
+  'admin.professional.revoke': () => t('Took the professional mark from an account'),
+  'admin.pro.link.assign': () => t('Asked an athlete to link with a professional'),
+  'admin.pro.link.withdraw': () => t('Withdrew a pending request to link with a professional'),
   'admin.audit.clear': () => t('Cleared the activity log'),
   // The server's own moves (api/db/legacy-import.js): its data brought over from the JSON files of
   // an instance from before PostgreSQL, and a start that LEGACY_IMPORT=ignore let past a refusal.

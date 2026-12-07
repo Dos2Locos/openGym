@@ -89,7 +89,11 @@ export default function UserPage() {
     .catch(e => toast(e.message))
   const askDelete = () => confirmSheet({
     title: t('Delete {0}?', u.name),
-    message: t('Everything goes: their workouts, weigh-ins, routines, passkeys and notifications. This cannot be undone, and the invite code they joined with stays used. If they want to keep their history, ask them to export a backup from Settings first.'),
+    message: t('Everything goes: their workouts, weigh-ins, routines, passkeys and notifications. This cannot be undone, and the invite code they joined with stays used. If they want to keep their history, ask them to export a backup from Settings first.')
+      // B3: the links to professionals, on either side, and the codes a professional made.
+      + (NUM(d.pro?.links) + NUM(d.pro?.codes) > 0
+        ? ' ' + t('It also removes their professional links ({0}) and codes ({1}).', NUM(d.pro.links), NUM(d.pro.codes))
+        : ''),
     confirmText: t('Continue'), danger: true,
     onConfirm: () => confirmSheet({
       title: t('Delete {0} for good?', u.name),

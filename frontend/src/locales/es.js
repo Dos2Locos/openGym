@@ -2638,4 +2638,9 @@ export default {
   '{0} events': '{0} eventos',
   'kept for {0} day': 'se conserva {0} día',
   'kept for {0} days': 'se conserva {0} días',
+  'Gave an account the professional mark': 'Dio la marca de profesional a una cuenta',
+  'Took the professional mark from an account': 'Quitó la marca de profesional a una cuenta',
+  'Asked an athlete to link with a professional': 'Pidió a un alumno vincularse con un profesional',
+  'Withdrew a pending request to link with a professional': 'Retiró una solicitud pendiente de vínculo con un profesional',
+  'It also removes their professional links ({0}) and codes ({1}).': 'También elimina sus vínculos con profesionales ({0}) y sus códigos ({1}).',
 }

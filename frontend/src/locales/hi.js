@@ -2638,4 +2638,9 @@ export default {
   '{0} events': '{0} घटनाएँ',
   'kept for {0} day': '{0} दिन तक रखा जाता है',
   'kept for {0} days': '{0} दिनों तक रखा जाता है',
+  'Gave an account the professional mark': 'एक खाते को पेशेवर का निशान दिया',
+  'Took the professional mark from an account': 'एक खाते से पेशेवर का निशान हटाया',
+  'Asked an athlete to link with a professional': 'एक एथलीट से पेशेवर के साथ जुड़ने का अनुरोध किया',
+  'Withdrew a pending request to link with a professional': 'पेशेवर से जुड़ने का लंबित अनुरोध वापस लिया',
+  'It also removes their professional links ({0}) and codes ({1}).': 'इससे उनके पेशेवर लिंक ({0}) और कोड ({1}) भी हट जाएँगे।',
 }

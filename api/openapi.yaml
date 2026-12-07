@@ -2271,6 +2271,118 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
               example: { error: "no such user" }
 
+  /api/admin/users/{id}/professional:
+    put:
+      tags: [admin]
+      operationId: adminUserProfessional
+      summary: 'Admin: give or take the professional mark'
+      description: |
+        Sets `professional` on an account. The mark is independent of `admin`, so an admin can
+        give it to themselves and keep one profile for both. Taking it away does not delete the
+        account's links: they stay on file and open nothing, because every `/api/pro` route
+        checks the mark on each request. Audited (`admin.professional.grant` / `.revoke`).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, description: The account. }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [professional]
+              properties:
+                professional: { type: boolean }
+      responses:
+        '200':
+          description: The mark as it is now.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+                  id: { type: string }
+                  professional: { type: boolean }
+        '400': { description: "`professional` is not true or false.", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: No such user., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/admin/pro/links:
+    get:
+      tags: [admin]
+      operationId: adminProLinks
+      summary: 'Admin: the links between professionals and athletes (metadata only)'
+      description: |
+        Every link that is not revoked: who, who, its state, its scopes and when. Nothing of
+        an athlete's training is ever in the answer.
+      responses:
+        '200':
+          description: The links.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  links: { type: array, items: { $ref: '#/components/schemas/ProLinkAdmin' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      tags: [admin]
+      operationId: adminProLinkAssign
+      summary: 'Admin: ask an athlete to be linked to a professional'
+      description: |
+        A request, not a grant: the link is born `pending` with no scopes and opens nothing
+        until the athlete accepts it and chooses what to share. The professional must carry
+        the mark and cannot be the athlete. Audited (`admin.pro.link.assign`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [professionalId, athleteId]
+              properties:
+                professionalId: { type: string }
+                athleteId: { type: string }
+      responses:
+        '200':
+          description: The pending link.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link: { $ref: '#/components/schemas/ProLinkAdmin' }
+        '400': { description: The same account twice, or the first is not a professional., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: No such user., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: These two accounts already have a link that is not revoked., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/admin/pro/links/{id}:
+    delete:
+      tags: [admin]
+      operationId: adminProLinkWithdraw
+      summary: 'Admin: withdraw a pending link'
+      description: |
+        Only a request still waiting for the athlete. A live link answers 403: breaking one is
+        for the athlete and the professional, never the operator. Audited (`admin.pro.link.withdraw`).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Withdrawn.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { description: No such link, or already revoked., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
   /api/admin/user/disable:
     post:
       tags: [admin]
@@ -3484,7 +3596,8 @@ components:
         id: { type: string, description: Stable user id (16 base64url chars). }
         name: { type: string }
         admin: { type: boolean }
-      example: { id: "Zk3q9XyPbA2LmN0v", name: "Ada", admin: false }
+        professional: { type: boolean, description: The professional mark, independent of `admin`. }
+      example: { id: "Zk3q9XyPbA2LmN0v", name: "Ada", admin: false, professional: false }
 
     # ------------------------------------------------------------------ WebAuthn
     # These mirror @simplewebauthn/server v13's JSON shapes (themselves the W3C
@@ -3849,6 +3962,19 @@ components:
             auth: { type: string }
 
     # ------------------------------------------------------------------ admin
+    ProLinkAdmin:
+      type: object
+      description: A professional link as an admin sees it. No training data, ever.
+      properties:
+        id: { type: string }
+        professional: { type: object, properties: { id: { type: string }, name: { type: string } } }
+        athlete: { type: object, properties: { id: { type: string }, name: { type: string } } }
+        status: { type: string, enum: [pending, active] }
+        scopes: { type: array, items: { type: string, enum: [training, health] } }
+        requestedBy: { type: string, enum: [admin, athlete] }
+        createdAt: { type: string }
+        consentedAt: { oneOf: [{ type: string }, { type: 'null' }] }
+
     AdminUserRow:
       type: object
       properties:
@@ -3857,6 +3983,7 @@ components:
         created: { oneOf: [{ type: string }, { type: 'null' }], description: ISO timestamp. }
         disabled: { type: boolean }
         admin: { type: boolean }
+        professional: { type: boolean }
         invitedBy:
           oneOf: [{ type: string }, { type: 'null' }]
           description: The invite code this account was created with.
@@ -3901,6 +4028,7 @@ components:
             created: { oneOf: [{ type: string }, { type: 'null' }] }
             disabled: { type: boolean }
             admin: { type: boolean }
+            professional: { type: boolean }
             invitedBy: { oneOf: [{ type: string }, { type: 'null' }] }
             password: { type: boolean, description: PASSWORD_LOGIN instances only. }
             email:
@@ -3911,6 +4039,12 @@ components:
               description: PASSWORD_LOGIN instances only. Expiry (ms) of an unused reset code.
         unit: { type: string, enum: [kg, lb] }
         lastSync: { oneOf: [{ type: number }, { type: 'null' }] }
+        pro:
+          type: object
+          description: What deleting this account would also remove, for the first confirmation.
+          properties:
+            links: { type: integer, description: Professional links on either side. }
+            codes: { type: integer, description: Codes this account made as a professional. }
         counts:
           type: object
           description: >-

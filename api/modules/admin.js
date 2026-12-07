@@ -3,7 +3,8 @@ import * as coachConfig from '../coach/config.js';
 import { dropDeviceLinks } from '../device-link.js';
 import { INVITE_ONLY, PASSWORD_LOGIN } from '../config.js';
 import { db, saveDb, getState, records, lastSyncOf } from '../storage.js';
-import { isAdmin, hasPassword } from '../accounts.js';
+import { isAdmin, isProfessional, hasPassword } from '../accounts.js';
+import { professionalStore } from './professional.js';
 import { json, readBody, text } from '../http.js';
 import { requireAdmin } from '../session.js';
 import { audit, AUDIT_ON } from './audit.js';
@@ -21,7 +22,7 @@ const routes = {
       const last = workouts[workouts.length - 1];
       return {
         id: u.id, name: u.name, created: u.created || null,
-        disabled: !!u.disabled, admin: isAdmin(u), invitedBy: u.invitedBy || null,
+        disabled: !!u.disabled, admin: isAdmin(u), professional: isProfessional(u), invitedBy: u.invitedBy || null,
         workouts: workouts.length,
         lastWorkout: last ? last.d : null,
         lastSync: lastSyncOf(u, S),
@@ -44,12 +45,14 @@ const routes = {
     const S = (await getState(u.id)) || {};
     json(res, 200, {
       user: {
-        id: u.id, name: u.name, created: u.created || null, disabled: !!u.disabled, admin: isAdmin(u), invitedBy: u.invitedBy || null,
+        id: u.id, name: u.name, created: u.created || null, disabled: !!u.disabled, admin: isAdmin(u), professional: isProfessional(u), invitedBy: u.invitedBy || null,
         // Only on an instance with password sign-in: whether they have one, and until when an
         // unused reset code is good.
         ...(PASSWORD_LOGIN ? { password: hasPassword(u), email: u.email || null, resetUntil: u.pwReset?.exp > Date.now() ? u.pwReset.exp : null } : {})
       },
       unit: S.unit || 'kg',
+      // What deleting this account would also remove, for the first confirmation (B3).
+      pro: await professionalStore().countFor(u.id),
       lastSync: lastSyncOf(u, S),
       // How much there is, never what it is: the operator runs the box, the training and health
       // data are the user's own (docs/dev/PROFESSIONAL_PLATFORM.md, decision 9). records() drops

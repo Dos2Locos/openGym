@@ -2631,4 +2631,9 @@ export default {
   '{0} events': '{0} 個事件',
   'kept for {0} day': '保留 {0} 天',
   'kept for {0} days': '保留 {0} 天',
+  'Gave an account the professional mark': '授予帳號專業人員標記',
+  'Took the professional mark from an account': '移除帳號的專業人員標記',
+  'Asked an athlete to link with a professional': '請學員與專業人員建立連結',
+  'Withdrew a pending request to link with a professional': '撤回與專業人員的待處理連結請求',
+  'It also removes their professional links ({0}) and codes ({1}).': '同時會移除他們與專業人員的連結（{0}）與代碼（{1}）。',
 }

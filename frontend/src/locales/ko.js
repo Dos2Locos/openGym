@@ -2638,4 +2638,9 @@ export default {
   '{0} events': '이벤트 {0}개',
   'kept for {0} day': '{0}일 보관',
   'kept for {0} days': '{0}일 보관',
+  'Gave an account the professional mark': '계정에 전문가 표시를 부여함',
+  'Took the professional mark from an account': '계정의 전문가 표시를 해제함',
+  'Asked an athlete to link with a professional': '운동하는 사람에게 전문가와의 연결을 요청함',
+  'Withdrew a pending request to link with a professional': '전문가와의 대기 중인 연결 요청을 철회함',
+  'It also removes their professional links ({0}) and codes ({1}).': '전문가 연결({0}개)과 코드({1}개)도 함께 삭제됩니다.',
 }

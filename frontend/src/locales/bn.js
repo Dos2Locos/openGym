@@ -2717,4 +2717,9 @@ export default {
   '{0} events': '{0}টি ইভেন্ট',
   'kept for {0} day': '{0} দিন রাখা হয়',
   'kept for {0} days': '{0} দিন রাখা হয়',
+  'Gave an account the professional mark': 'একটি অ্যাকাউন্টকে পেশাদার চিহ্ন দিয়েছে',
+  'Took the professional mark from an account': 'একটি অ্যাকাউন্ট থেকে পেশাদার চিহ্ন সরিয়েছে',
+  'Asked an athlete to link with a professional': 'একজন অ্যাথলিটকে একজন পেশাদারের সঙ্গে যুক্ত হতে অনুরোধ করেছে',
+  'Withdrew a pending request to link with a professional': 'একজন পেশাদারের সঙ্গে যুক্ত হওয়ার অপেক্ষমাণ অনুরোধ প্রত্যাহার করেছে',
+  'It also removes their professional links ({0}) and codes ({1}).': 'এটি তাদের পেশাদার সংযোগ ({0}) ও কোডও মুছে দেবে ({1})।',
 }

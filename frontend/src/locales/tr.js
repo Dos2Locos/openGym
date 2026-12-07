@@ -2638,4 +2638,9 @@ export default {
   '{0} events': '{0} olay',
   'kept for {0} day': '{0} gün saklanır',
   'kept for {0} days': '{0} gün saklanır',
+  'Gave an account the professional mark': 'Bir hesaba uzman işareti verdi',
+  'Took the professional mark from an account': 'Bir hesaptan uzman işaretini kaldırdı',
+  'Asked an athlete to link with a professional': 'Bir sporcudan bir uzmanla bağlanmasını istedi',
+  'Withdrew a pending request to link with a professional': 'Bir uzmanla bekleyen bağlantı isteğini geri çekti',
+  'It also removes their professional links ({0}) and codes ({1}).': 'Ayrıca uzmanlarla bağlantılarını ({0}) ve kodlarını ({1}) da kaldırır.',
 }
