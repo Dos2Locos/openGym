@@ -10,13 +10,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
 
 const mocks = vi.hoisted(() => ({
-  answers: {}, calls: [], posts: [], sheets: [], confirm: null, toasts: [],
+  answers: {}, calls: [], posts: [], writes: [], sheets: [], confirm: null, toasts: [],
   store: { user: { id: 'adm', name: 'Admin', admin: true }, config: {}, guest: false }
 }))
 vi.mock('../../lib/api.js', () => ({
   api: (path, init) => {
     mocks.calls.push(path)
     if (init?.method === 'POST') mocks.posts.push({ path, body: JSON.parse(init.body) })
+    if (init?.method) mocks.writes.push({ method: init.method, path, body: init.body ? JSON.parse(init.body) : null })
     const key = path.split('?')[0]
     const a = mocks.answers[key]
     if (typeof a === 'function') return a(path)
@@ -82,7 +83,7 @@ const detail = extra => ({
 beforeEach(() => {
   document.body.innerHTML = ''
   where = null
-  mocks.calls.length = 0; mocks.posts.length = 0; mocks.sheets.length = 0; mocks.toasts.length = 0
+  mocks.calls.length = 0; mocks.posts.length = 0; mocks.writes.length = 0; mocks.sheets.length = 0; mocks.toasts.length = 0
   mocks.confirm = vi.fn()
   mocks.store = { user: { id: 'adm', name: 'Admin', admin: true }, config: {}, guest: false }
   mocks.answers = {
@@ -135,7 +136,7 @@ describe('navigation', () => {
   it('lists the admin sections and marks the current one', async () => {
     const page = open('/console/invites')
     await settle()
-    expect(navLabels(page)).toEqual(['Overview', 'Users', 'Invite codes', 'Equipment', 'Activity log'])
+    expect(navLabels(page)).toEqual(['Overview', 'Users', 'Professionals', 'Invite codes', 'Equipment', 'Activity log'])
     expect(page.querySelector('.con-nav-link.on').textContent.trim()).toBe('Invite codes')
     expect(page.querySelector('.con-nav-link.on').getAttribute('aria-current')).toBe('page')
   })
@@ -458,5 +459,135 @@ describe('activity log', () => {
       'Redeeming a professional code failed failed',
       'Blocked a professional from reaching an athlete’s data failed'
     ])
+  })
+})
+
+
+describe('the professional area', () => {
+  const PRO = { id: 'p1', name: 'Coach', professional: true }
+  const ATHLETES = { athletes: [{ linkId: 'l1', athlete: { id: 'u2', name: 'Ana' }, scopes: ['training'], since: '2026-10-01T00:00:00Z' }] }
+  const TRAINING = {
+    athlete: { id: 'u2', name: 'Ana' }, unit: 'kg', routines: [{ id: 'r1', name: 'Push', exercises: [{ id: 'mine', sets: 3 }] }],
+    workouts: [{ id: 'w1', date: '2026-10-15', name: 'Push', entries: [{ id: 'mine', sets: [{ done: true, phase: 'work', w: 50, r: 8 }] }] }],
+    customExercises: [{ id: 'mine', name: 'Cable thing' }]
+  }
+  beforeEach(() => {
+    mocks.answers['/api/pro/athletes'] = ATHLETES
+    mocks.answers['/api/pro/athletes/u2/training'] = TRAINING
+    mocks.answers['/api/pro/codes'] = { codes: [{ id: 'c1', last4: 'AB12', expiresAt: new Date(NOW + DAY).toISOString(), maxUses: 2, uses: 1, active: true }] }
+    mocks.answers['/api/admin/pro/links'] = { links: [
+      { id: 'k1', status: 'active', scopes: ['training'], professional: { id: 'p1', name: 'Coach' }, athlete: { id: 'u2', name: 'Ana' }, consentedAt: '2026-10-01T00:00:00Z', createdAt: '2026-09-30T00:00:00Z' },
+      { id: 'k2', status: 'pending', scopes: [], professional: { id: 'p1', name: 'Coach' }, athlete: { id: 'u1', name: 'Mallory' }, createdAt: '2026-10-02T00:00:00Z' }
+    ] }
+  })
+
+  it('a professional who is not an admin lands on Students, with no /api/admin call', async () => {
+    mocks.store.user = PRO
+    const page = open('/console')
+    await settle()
+    expect(where.pathname).toBe('/console/pro/students')
+    expect(page.textContent).toContain('Ana')
+    expect(mocks.calls.filter(p => p.startsWith('/api/admin'))).toEqual([])
+    open('/console/users'); await settle()
+    expect(where.pathname).toBe('/console/pro/students')
+    open('/console/activity'); await settle()
+    expect(where.pathname).toBe('/console/pro/students')
+  })
+
+  it('someone with neither mark, and a guest, go home', async () => {
+    mocks.store.user = { id: 'u1', name: 'Mallory' }
+    open('/console/pro/students'); await settle()
+    expect(where.pathname).toBe('/home')
+    mocks.store.user = null; mocks.store.guest = true
+    open('/console/pro/codes'); await settle()
+    expect(where.pathname).toBe('/home')
+  })
+
+  it('an admin who is also a professional sees both areas', async () => {
+    mocks.store.user = { id: 'adm', name: 'Admin', admin: true, professional: true }
+    const page = open('/console')
+    await settle()
+    const labels = navLabels(page)
+    expect(labels).toContain('Users')
+    expect(labels).toContain('Students')
+    expect(labels).toContain('Codes')
+  })
+
+  it('an admin who is not a professional has no professional area', async () => {
+    const page = open('/console')
+    await settle()
+    expect(navLabels(page)).not.toContain('Students')
+  })
+
+  it('the student page reads the training once and names a custom exercise', async () => {
+    mocks.store.user = PRO
+    const page = open('/console/pro/students/u2')
+    await settle()
+    expect(mocks.calls.filter(p => p.includes('/training'))).toHaveLength(1)
+    expect(page.textContent).toContain('Cable thing')
+    expect(page.textContent).toContain('50 kg × 8')
+    await act(async () => { button(page, 'Reload').click() })
+    await settle()
+    expect(mocks.calls.filter(p => p.includes('/training'))).toHaveLength(2)
+  })
+
+  it('a student who shares nothing shows no reading and none is requested', async () => {
+    mocks.store.user = PRO
+    mocks.answers['/api/pro/athletes'] = { athletes: [{ ...ATHLETES.athletes[0], scopes: [] }] }
+    const page = open('/console/pro/students/u2')
+    await settle()
+    expect(page.textContent).toContain('Nothing shared yet')
+    expect(mocks.calls.filter(p => p.includes('/training'))).toEqual([])
+  })
+
+  it('a made code is shown once in a locked sheet and the list keeps only its last four', async () => {
+    mocks.store.user = PRO
+    mocks.answers['/api/pro/codes'] = { codes: [{ id: 'c1', last4: 'AB12', expiresAt: new Date(NOW + DAY).toISOString(), maxUses: 2, uses: 1, active: true }] }
+    const page = open('/console/pro/codes')
+    await settle()
+    expect(page.textContent).toContain('…AB12')
+    expect(page.textContent).not.toContain('ABCDEFGHJKMN')
+    const created = { id: 'c2', last4: 'JKMN', expiresAt: new Date(NOW + DAY).toISOString(), maxUses: null, uses: 0, active: true, code: 'ABCDEFGHJKMN' }
+    mocks.answers['/api/pro/codes'] = async () => ({ code: created })
+    await act(async () => { button(page, 'Make a code').click() })
+    await settle()
+    expect(mocks.sheets).toHaveLength(1)
+    expect(mocks.sheets[0].opts.locked).toBe(true)
+    expect(mocks.writes.find(w => w.path === '/api/pro/codes' && w.method === 'POST')).toBeTruthy()
+  })
+
+  it('the professionals list counts links and opens the ficha, metadata only', async () => {
+    mocks.answers['/api/admin/users'] = { users: [...USERS, { id: 'p1', name: 'Coach', professional: true, workouts: 0 }], audit: true, now: NOW }
+    const page = open('/console/professionals')
+    await settle()
+    expect(rowNames(page)).toEqual(['Coach'])
+    expect(page.querySelector('.con-table tbody tr').textContent).toMatch(/Coach.*1.*1/)
+    const ficha = open('/console/professionals/p1')
+    await settle()
+    expect(ficha.textContent).toContain('Coach')
+    expect(mocks.calls.some(p => p.includes('/training'))).toBe(false)
+  })
+
+  it('withdrawing a pending request goes through a confirmation naming the athlete', async () => {
+    mocks.answers['/api/admin/users'] = { users: [...USERS, { id: 'p1', name: 'Coach', professional: true }], audit: true, now: NOW }
+    const page = open('/console/professionals/p1')
+    await settle()
+    await act(async () => { page.querySelector('[role=tab]#con-tab-pending').click() })
+    await act(async () => { button(page, 'Withdraw').click() })
+    expect(mocks.confirm).toHaveBeenCalled()
+    expect(mocks.confirm.mock.calls[0][0].title).toContain('Mallory')
+    await mocks.confirm.mock.calls[0][0].onConfirm()
+    expect(mocks.writes).toContainEqual({ method: 'DELETE', path: '/api/admin/pro/links/k2', body: null })
+  })
+
+  it('giving the mark from the user page asks first and then PUTs it', async () => {
+    mocks.answers['/api/admin/user'] = detail({ professional: false })
+    mocks.answers['/api/admin/users/u1/professional'] = { ok: true }
+    const page = open('/console/users/u1')
+    await settle()
+    await act(async () => { button(page, 'Give the mark').click() })
+    expect(mocks.confirm).toHaveBeenCalled()
+    await mocks.confirm.mock.calls[0][0].onConfirm()
+    expect(mocks.writes).toContainEqual({ method: 'PUT', path: '/api/admin/users/u1/professional', body: { professional: true } })
   })
 })

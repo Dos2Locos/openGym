@@ -326,3 +326,23 @@ button.con-row{width:100%;text-align:start}
 
 /* a field inside a panel: one shade up, or the box is the panel's own colour and disappears */
 .con-panel .input,.con-panel .field{background:var(--surface-2)}
+
+/* ----------------------------------------------------------------- tabs -- */
+.con-tabs{display:flex;gap:4px;flex-wrap:wrap;margin:0 0 14px;border-bottom:var(--hair) solid var(--sep)}
+.con-tab{
+  appearance:none;border:0;background:none;color:var(--label-2);font:inherit;font-size:14px;font-weight:600;
+  padding:9px 12px;margin-bottom:-1px;border-bottom:2px solid transparent;display:inline-flex;gap:7px;align-items:center;cursor:pointer
+}
+.con-tab.on{color:var(--label);border-bottom-color:var(--acc)}
+@media (hover:hover){.con-tab:not(.on):hover{color:var(--label)}}
+.con-tab:focus-visible{outline:2px solid var(--acc);outline-offset:-2px;border-radius:var(--r-sm)}
+.con-tab-n{font-size:12px;font-weight:600;color:var(--label-2);background:var(--surface-2);border-radius:999px;padding:1px 7px}
+.con-pills{display:flex;gap:6px;flex-wrap:wrap}
+.con-sessions details{border-top:var(--hair) solid var(--sep);padding:10px 0}
+.con-sessions details:first-child{border-top:0}
+.con-sessions summary{cursor:pointer;display:flex;gap:12px;align-items:center;list-style:none}
+.con-sessions summary::-webkit-details-marker{display:none}
+.con-sess-ex{margin:8px 0 0;padding:0;list-style:none;font-size:13.5px}
+.con-sess-ex li{display:flex;gap:10px;padding:3px 0;flex-wrap:wrap}
+.con-sess-ex .nm{font-weight:600;min-width:160px}
+.con-sess-ex .undone{color:var(--label-2)}
