@@ -2377,7 +2377,7 @@ paths:
         operator is involved. Audited (`pro.access.export`).
       responses:
         '200':
-          description: The file (`Content-Disposition: attachment`).
+          description: The file, sent as an attachment.
           content:
             application/json:
               schema:

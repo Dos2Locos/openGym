@@ -247,7 +247,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <p class="api-facts">
     <span>OpenAPI 3.1.0</span>
     <span>openGym v1.4.1</span>
-    <span>91 endpoints</span>
+    <span>94 endpoints</span>
     <span>AGPL-3.0-or-later</span>
   </p>
 
@@ -403,6 +403,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc">Display name for the new profile (trimmed, max 40 chars).</span>
   </div>
   <div class="prow">
+    <span class="p-name">age14<em class="p-req" title="required">required</em></span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">The declaration of being at least 14 years old. Must be <code>true</code>: without it the server answers 400 <code>age14</code> and creates nothing. Only that it was made and when is stored, never a birth date.</span>
+  </div>
+  <div class="prow">
     <span class="p-name">code</span>
     <span class="p-type">string</span>
     <span class="p-desc">Invite code, required (and validated) only when the instance runs with INVITE_ONLY. Compared case-insensitively.</span>
@@ -410,6 +415,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
 </div>
 <pre><code>{
   &quot;name&quot;: &quot;Ada&quot;,
+  &quot;age14&quot;: true,
   &quot;code&quot;: &quot;3F9C21A07B54D688&quot;
 }</code></pre>
     <p class="ep-h">Responses</p>
@@ -420,7 +426,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="prow rrow">
     <span class="r-code s4">400</span>
-    <span class="p-desc"><code>name</code> missing/empty.<span class="r-sig"><code>{&quot;error&quot;:&quot;name required&quot;}</code></span></span>
+    <span class="p-desc"><code>name</code> missing/empty, or the age declaration is missing (<code>code: age14</code>).<span class="r-sig"><code>{&quot;error&quot;:&quot;name required&quot;}</code></span></span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">403</span>
@@ -750,6 +756,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-desc"></span>
   </div>
   <div class="prow">
+    <span class="p-name">age14<em class="p-req" title="required">required</em></span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">The declaration of being at least 14 years old; must be true, or the server answers 400 <code>age14</code> and creates nothing.</span>
+  </div>
+  <div class="prow">
     <span class="p-name">password<em class="p-req" title="required">required</em></span>
     <span class="p-type">string <span class="p-hint">(&le; 256 chars)</span></span>
     <span class="p-desc"></span>
@@ -767,6 +778,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
 </div>
 <pre><code>{
   &quot;name&quot;: &quot;Ada&quot;,
+  &quot;age14&quot;: true,
   &quot;password&quot;: &quot;correct horse battery staple&quot;,
   &quot;code&quot;: &quot;3F9C21A07B54D688&quot;
 }</code></pre>
@@ -2089,7 +2101,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc">The disclosure.<span class="r-sig">{ provider: string, providerLabel: string, categories: (&quot;plan&quot; | &quot;training&quot; | &quot;bodyweight&quot; | &quot;profile&quot; | &quot;prefs&quot;)[], version: integer }</span></span>
+    <span class="p-desc">The disclosure.<span class="r-sig">{ provider: string, providerLabel: string, adult: boolean, region: &quot;eee&quot; | null, categories: (&quot;plan&quot; | &quot;training&quot; | &quot;bodyweight&quot; | &quot;profile&quot; | &quot;prefs&quot;)[], version: integer }</span></span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">401</span>
@@ -2614,7 +2626,106 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc">The links.<span class="r-sig">{ links: <a href="#schema-ProLinkAthlete">ProLinkAthlete</a>[], ended: <a href="#schema-ProLinkAthlete">ProLinkAthlete</a>[] }</span></span>
+    <span class="p-desc">The links.<span class="r-sig">{ healthNotice: object, links: <a href="#schema-ProLinkAthlete">ProLinkAthlete</a>[], ended: <a href="#schema-ProLinkAthlete">ProLinkAthlete</a>[] }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-meAdult">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/me/adult</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Declare being of age</span>
+  </summary>
+  <div class="ep-body">
+<p>The declaration of being of legal age, asked once per account, when a health consent is first given (sharing <code>health</code> with a professional, or the AI Coach's health consent). Only that it was made and when is stored, never a date of birth. Idempotent. Audited (<code>account.adult</code>).</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">adult<em class="p-req" title="required">required</em></span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">Must be <code>true</code>.</span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Recorded.<span class="r-sig">{ ok: boolean, adult: boolean }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc"><code>adult</code> is not true.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-meProAccess">
+  <summary>
+    <span class="m get">GET</span>
+    <span class="ep-path"><code>/api/me/pro/access</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Who has read my data</span>
+  </summary>
+  <div class="ep-body">
+<p>The athlete's own record of professional reads, newest first, in pages. The athlete is always the session's account: there is no parameter to ask for another. Pass <code>next</code> of the previous page as <code>before</code> for the following one.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+<p class="ep-h">Query parameters</p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">before</span>
+    <span class="p-type">string</span>
+    <span class="p-desc">The <code>next</code> of the previous page.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">limit</span>
+    <span class="p-type">integer <span class="p-hint">(1&ndash;200, default 50)</span></span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">A page of the record.<span class="r-sig">{ entries: object[], next: integer | null }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-meProAccessExport">
+  <summary>
+    <span class="m get">GET</span>
+    <span class="ep-path"><code>/api/me/pro/access/export</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Download my access record and health consents</span>
+  </summary>
+  <div class="ep-body">
+<p>A JSON file with every access to the caller's data and every grant or withdrawal of the <code>health</code> scope, with dates, professionals and scopes. Only the caller's own rows, and no operator is involved. Audited (<code>pro.access.export</code>).</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+
+
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">The file, sent as an attachment.<span class="r-sig">{ exportedAt: string, athlete: object, healthNoticeVersion: integer, accesses: object[], consents: object[] }</span></span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">401</span>
@@ -2647,6 +2758,16 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-type">(&quot;training&quot; | &quot;health&quot;)[]</span>
     <span class="p-desc"></span>
   </div>
+  <div class="prow">
+    <span class="p-name">healthNotice</span>
+    <span class="p-type">integer</span>
+    <span class="p-desc">The version of the health notice the athlete accepted. Required to grant <code>health</code> unless a grant of the current version already stands.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">adult</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">The declaration of being of age. Required, once per account, to grant <code>health</code>; recorded when the request goes ahead.</span>
+  </div>
 </div>
     <p class="ep-h">Responses</p>
     <div class="ptab">
@@ -2656,7 +2777,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
   <div class="prow rrow">
     <span class="r-code s4">400</span>
-    <span class="p-desc"><code>scopes</code> is not a list of known scopes.</span>
+    <span class="p-desc"><code>scopes</code> is not a list of known scopes, or <code>health</code> was sent without the current notice version (<code>code: notice</code>) or, on an account that never declared it, without <code>adult: true</code> (<code>code: adult</code>). Nothing changes.</span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">401</span>
@@ -2854,6 +2975,16 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-name">scopes</span>
     <span class="p-type">(&quot;training&quot; | &quot;health&quot;)[]</span>
     <span class="p-desc">What the athlete shares; empty or absent shares nothing.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">healthNotice</span>
+    <span class="p-type">integer</span>
+    <span class="p-desc">The version of the health notice accepted; required with <code>health</code>.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">adult</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">The declaration of being of age; required with <code>health</code> on an account that has not made it.</span>
   </div>
 </div>
     <p class="ep-h">Responses</p>
@@ -3873,6 +4004,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-name">baseUrl</span>
     <span class="p-type">string</span>
     <span class="p-desc">Only for a provider with a configurable endpoint; validated before it is stored. Empty means &quot;back to the default&quot;, so it is refused for a provider that has none.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">region</span>
+    <span class="p-type">&quot;eee&quot; | &quot;&quot;</span>
+    <span class="p-desc">Declares where this provider treats the data (<code>eee</code>), or clears the declaration (empty). Kept per provider; shown in the Coach's consent notice. Anything else is 400.</span>
   </div>
   <div class="prow">
     <span class="p-name">community</span>
@@ -5140,6 +5276,11 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-name">scopes</span>
     <span class="p-type">(&quot;training&quot; | &quot;health&quot;)[]</span>
     <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">healthStanding</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">Only on the athlete's own list: <code>health</code> is in <code>scopes</code> and a grant of the current notice stands. False with <code>health</code> in <code>scopes</code> means an acceptance is pending (the notice changed, or the link predates it).</span>
   </div>
   <div class="prow">
     <span class="p-name">requestedBy</span>
