@@ -4,6 +4,7 @@
 import pt from './pt.js'
 
 export const PT_BR_OVERRIDES = {
+  'that link does not share this': 'esse vínculo não compartilha isso',
   'Blocked a professional from reaching an athlete’s data': 'Bloqueou um profissional que tentou acessar dados de um aluno',
   'It also removes their professional links ({0}) and codes ({1}).': 'Também remove os vínculos da conta com profissionais ({0}) e os códigos ({1}).',
   '{0} set brings an {1} with it. Switch on Effort per set in Settings to see it.': '{0} série traz um {1} junto. Ative “Esforço por série” nas Configurações para ver.',

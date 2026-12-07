@@ -2656,4 +2656,5 @@ export default {
   'Redeeming a professional code failed': 'पेशेवर कोड का उपयोग विफल रहा',
   'wrong professional codes': 'गलत पेशेवर कोड',
   'that code is not theirs, or does not exist': 'वह कोड उनका नहीं है, या मौजूद नहीं है',
+  'that link does not share this': 'वह जुड़ाव इसे साझा नहीं करता',
 }

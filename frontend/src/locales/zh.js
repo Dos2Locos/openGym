@@ -2656,4 +2656,5 @@ export default {
   'Redeeming a professional code failed': '兑换专业人员代码失败',
   'wrong professional codes': '错误的专业人员代码',
   'that code is not theirs, or does not exist': '该代码不属于他们，或不存在',
+  'that link does not share this': '该关联并未分享这项内容',
 }

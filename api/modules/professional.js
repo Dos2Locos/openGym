@@ -7,17 +7,14 @@
 //
 // The mark lives in the account record (db.users, saved with saveDb); links, codes and the access
 // record are rows of their own (db/professional.js) read straight from the database.
-import { db, saveDb, database } from '../storage.js';
+import { db, saveDb, professionalStore } from '../storage.js';
 import { isProfessional } from '../accounts.js';
-import { createProfessionalStore, SCOPES, CODE_DEFAULT_DAYS, CODE_MAX_DAYS } from '../db/professional.js';
+import { SCOPES, CODE_DEFAULT_DAYS, CODE_MAX_DAYS } from '../db/professional.js';
 import { json, readBody, text } from '../http.js';
-import { requireAdmin, readSession } from '../session.js';
+import { requireAdmin, readSession, authorizeProfessional } from '../session.js';
+import { projectTraining, DEFAULT_SESSIONS } from '../pro/training.js';
 import { ADDR_FAILS, ACCOUNT_FAILS, limitAddress, tooMany } from '../throttle.js';
 import { audit } from './audit.js';
-
-let store = null;
-/** The repository over the database pool, made on first use (the pool exists once storage opened). */
-export const professionalStore = () => (store ??= createProfessionalStore(database()));
 
 const nameOf = id => db.users.find(u => u.id === id)?.name ?? '';
 const userById = id => db.users.find(u => u.id === id) || null;
@@ -236,6 +233,22 @@ const routes = {
     const me = requireProfessional(req, res); if (!me) return;
     const links = (await professionalStore().forProfessional(me.id)).filter(l => l.status === 'active');
     json(res, 200, { athletes: links.map(l => ({ linkId: l.id, athlete: { id: l.athleteId, name: nameOf(l.athleteId) }, scopes: l.scopes, since: l.consentedAt })) });
+  },
+
+  // The one place a professional reads an athlete's data (B3): the `training` scope, a projection
+  // of the document on a whitelist, and an entry in the access record written in the same
+  // transaction as the read. Nothing here writes to the athlete's state.
+  'GET /api/pro/athletes/{id}/training': async (req, res) => {
+    const auth = await authorizeProfessional(req, res, req.params.id, 'training'); if (!auth) return;
+    const limit = Number(new URL(req.url, 'http://x').searchParams.get('sessions')) || DEFAULT_SESSIONS;
+    const read = await professionalStore().readStateLogged({
+      professionalId: auth.me.id, athleteId: auth.link.athleteId,
+      professionalName: auth.me.name, athleteName: nameOf(auth.link.athleteId),
+      scope: 'training', route: 'GET /api/pro/athletes/{id}/training'
+    });
+    // The link was broken between the check and the read.
+    if (read.denied) return deny(req, res, auth.me, 'no-link');
+    json(res, 200, { athlete: { id: auth.link.athleteId, name: nameOf(auth.link.athleteId) }, ...projectTraining(read.doc, { limit }) });
   },
 
   // Breaks a link of one's own, or takes back a request still waiting for the athlete. A link of

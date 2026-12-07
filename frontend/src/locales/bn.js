@@ -2735,4 +2735,5 @@ export default {
   'Redeeming a professional code failed': 'পেশাদার কোড ব্যবহার ব্যর্থ হয়েছে',
   'wrong professional codes': 'ভুল পেশাদার কোড',
   'that code is not theirs, or does not exist': 'কোডটি তাদের নয়, অথবা নেই',
+  'that link does not share this': 'এই সংযোগ এটি ভাগ করে না',
 }

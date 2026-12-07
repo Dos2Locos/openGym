@@ -172,10 +172,29 @@ export function createProfessionalStore(pool) {
       `INSERT INTO professional_access_log (professional_id, athlete_id, professional_name, athlete_name, scope, route)
        VALUES ($1, $2, $3, $4, $5, $6)`, [professionalId, athleteId, professionalName, athleteName, scope, route]);
 
+  /**
+   * One athlete's stored document, read for a professional, with the access recorded in the same
+   * transaction: the entry is written, the document read, and both are committed together, so no
+   * document leaves without its entry and a failed entry delivers nothing. The link is checked again
+   * here with its row held, so a link broken at this very moment lands before the read or after it,
+   * never between the check and the read. `{ denied: true }` when the link no longer grants `scope`;
+   * otherwise `{ doc }` (null for an athlete that never synced).
+   */
+  const readStateLogged = ({ professionalId, athleteId, professionalName = '', athleteName = '', scope, route }) =>
+    withTx(pool, async c => {
+      const { rows } = await c.query(
+        `SELECT scopes FROM professional_links WHERE professional_id = $1 AND athlete_id = $2 AND status = 'active' FOR SHARE`,
+        [professionalId, athleteId]);
+      if (!rows.length || !rows[0].scopes.includes(scope)) return { denied: true };
+      await logAccess(c, { professionalId, athleteId, professionalName, athleteName, scope, route });
+      const st = await c.query('SELECT doc FROM athlete_state WHERE user_id = $1', [athleteId]);
+      return { doc: st.rows[0]?.doc ?? null };
+    });
+
   const accessFor = async (athleteId, limit = 200) => (await pool.query(
     `SELECT id, ts, professional_id AS "professionalId", professional_name AS "professionalName", scope, route
      FROM professional_access_log WHERE athlete_id = $1 ORDER BY ts DESC, id DESC LIMIT $2`, [athleteId, limit])).rows;
 
   return { requestLink, getLink, liveLink, forProfessional, forAthlete, listAll, accept, setScopes, revoke,
-    withdrawPending, countFor, createCode, listCodes, revokeCode, spendCode, redeem, logAccess, accessFor };
+    withdrawPending, countFor, createCode, listCodes, revokeCode, spendCode, redeem, logAccess, readStateLogged, accessFor };
 }

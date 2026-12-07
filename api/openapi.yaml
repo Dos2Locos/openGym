@@ -2500,6 +2500,80 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Not a professional., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
+  /api/pro/athletes/{id}/training:
+    get:
+      tags: [professional]
+      operationId: proAthleteTraining
+      summary: Read an athlete's training
+      description: |
+        The only route that hands a professional something of an athlete's. Every request checks,
+        in order and against the database (nothing is cached): a session, the professional mark,
+        an **active** link with this athlete, and that the link grants the `training` scope.
+        Any failure is the same 403 whether or not the athlete exists (logged as `pro.denied`).
+        Breaking the link or taking the scope back is felt on the next request.
+
+        The answer is a projection on a whitelist, never the document: routines, and the latest
+        sessions with their exercises, sets and loads. Never notes, photos, measurements,
+        weigh-ins, effort ratings or anything of `health`. **Each reading is recorded in the
+        access record in the same transaction**, so nothing is delivered without its entry, and a
+        failed entry answers 500 with no data. Read-only: no professional route writes to an
+        athlete's state, and `GET`/`PUT /api/data` still serve only the owner.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string }, description: The athlete. }
+        - { name: sessions, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 50, default: 20 }, description: How many of the latest sessions. }
+      responses:
+        '200':
+          description: The reading.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  athlete: { type: object, properties: { id: { type: string }, name: { type: string } } }
+                  unit: { type: string, enum: [kg, lb] }
+                  routines:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        exercises: { type: array, items: { type: object, properties: { id: { type: string }, sets: { type: number }, reps: { type: number }, repsMin: { type: number }, repsMax: { type: number }, weight: { type: number }, sec: { type: number }, min: { type: number }, speed: { type: number }, sg: { type: string } } } }
+                  workouts:
+                    type: array
+                    description: Newest first.
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        date: { type: string, description: YYYY-MM-DD. }
+                        name: { type: string }
+                        routineId: { type: string }
+                        durationMs: { oneOf: [{ type: number }, { type: 'null' }] }
+                        entries:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              id: { type: string, description: The exercise. }
+                              sets:
+                                type: array
+                                items:
+                                  type: object
+                                  properties:
+                                    done: { type: boolean }
+                                    phase: { type: string, enum: [work, warmup] }
+                                    w: { type: number }
+                                    r: { type: number }
+                                    sec: { type: number }
+                                    min: { type: number }
+                                    speed: { type: number }
+                                    sides: { type: object, description: One-sided sets only; each side as logged. }
+                  customExercises: { type: array, description: The athlete's own exercises these lists point at, and only those., items: { type: object, properties: { id: { type: string }, name: { type: string } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: No mark, no active link, or the link does not grant `training` (one answer for all of them, and for an athlete that does not exist)., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '500': { description: The access could not be recorded, so nothing was delivered., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
   /api/pro/links/{id}:
     delete:
       tags: [professional]

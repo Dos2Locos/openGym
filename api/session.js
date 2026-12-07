@@ -1,8 +1,8 @@
 // Signed-cookie sessions: minting, reading and revoking them, and the admin guard.
 import crypto from 'node:crypto';
-import { SECRET, db } from './storage.js';
+import { SECRET, db, professionalStore } from './storage.js';
 import { SESSION_DAYS, SECURE } from './config.js';
-import { isAdmin } from './accounts.js';
+import { isAdmin, isProfessional } from './accounts.js';
 import { json } from './http.js';
 import { audit } from './modules/audit.js';
 
@@ -98,6 +98,22 @@ function requireAdmin(req, res) {
   if (!isAdmin(user)) { audit(req, 'admin.denied', { ok: false, user }); json(res, 403, { error: 'forbidden' }); return null; }
   return user;
 }
+// Guard for every route that hands a professional something of an athlete's: in this order, on
+// every request, a session, the professional mark, an active link with that athlete, and that the
+// link grants `scope`. The link is read from the database each time — nothing is cached — so
+// breaking a link or taking a scope back is felt on the very next request. Every refusal is the
+// same 403 whether or not the athlete exists, and is logged (`pro.denied`, with why in `msg`).
+// Resolves { me, link }, or answers and resolves null.
+async function authorizeProfessional(req, res, athleteId, scope) {
+  const me = readSession(req);
+  if (!me) { json(res, 401, { error: 'not signed in' }); return null; }
+  const refuse = why => { audit(req, 'pro.denied', { ok: false, user: me, msg: why }); json(res, 403, { error: 'forbidden' }); return null; };
+  if (!isProfessional(me)) return refuse('not-professional');
+  const link = await professionalStore().liveLink(me.id, String(athleteId));
+  if (!link || link.status !== 'active') return refuse('no-link');
+  if (!link.scopes.includes(scope)) return refuse('no-scope');
+  return { me, link };
+}
 const expireCookie = name => `${name}=; Path=/; Max-Age=0; HttpOnly;${SECURE} SameSite=Lax`;
 function sessionCookie(user) {
   const fresh = `${COOKIE}=${makeSession(user)}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly;${SECURE} SameSite=Lax`;
@@ -110,5 +126,5 @@ const clearCookie = COOKIE === LEGACY_COOKIE
   : [expireCookie(COOKIE), expireCookie(LEGACY_COOKIE)];
 
 export {
-  sessionVersion, makeSession, sessionOf, readSession, requireAdmin, sessionCookie, clearCookie
+  sessionVersion, makeSession, sessionOf, readSession, requireAdmin, authorizeProfessional, sessionCookie, clearCookie
 };

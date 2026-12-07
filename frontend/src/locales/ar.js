@@ -2711,4 +2711,5 @@ export default {
   'Redeeming a professional code failed': 'فشل استخدام رمز مهنيّ',
   'wrong professional codes': 'رموز مهنيّة خاطئة',
   'that code is not theirs, or does not exist': 'هذا الرمز ليس لهم أو غير موجود',
+  'that link does not share this': 'هذا الارتباط لا يشارك هذا',
 }

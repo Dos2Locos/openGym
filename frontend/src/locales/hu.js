@@ -2659,4 +2659,5 @@ export default {
   'Redeeming a professional code failed': 'Szakembernek szóló kód beváltása sikertelen',
   'wrong professional codes': 'hibás szakembernek szóló kódok',
   'that code is not theirs, or does not exist': 'az a kód nem az övék, vagy nem létezik',
+  'that link does not share this': 'az a kapcsolat ezt nem osztja meg',
 }

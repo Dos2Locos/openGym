@@ -125,6 +125,7 @@ const REASONS = {
   'link-invalid': () => t('wrong, used or expired device code'),
   'not-professional': () => t('the account is not a professional'),
   'no-code': () => t('that code is not theirs, or does not exist'),
+  'no-scope': () => t('that link does not share this'),
   'no-link': () => t('that link is not theirs, or does not exist'),
   'passkey-limit': () => t('the profile already has as many passkeys as it can hold'),
   // What an `auth.throttled` pause was for.

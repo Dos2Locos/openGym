@@ -2653,4 +2653,5 @@ export default {
   'Redeeming a professional code failed': 'Не вдалося скористатися кодом фахівця',
   'wrong professional codes': 'хибні коди фахівців',
   'that code is not theirs, or does not exist': 'цей код не їхній або не існує',
+  'that link does not share this': 'цей зв’язок цього не відкриває',
 }

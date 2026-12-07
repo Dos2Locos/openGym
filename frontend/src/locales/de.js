@@ -2676,4 +2676,5 @@ export default {
   'Redeeming a professional code failed': 'Einlösen eines Profi-Codes fehlgeschlagen',
   'wrong professional codes': 'falsche Profi-Codes',
   'that code is not theirs, or does not exist': 'dieser Code gehört ihnen nicht oder existiert nicht',
+  'that link does not share this': 'diese Verknüpfung gibt das nicht frei',
 }

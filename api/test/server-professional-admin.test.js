@@ -50,7 +50,7 @@ test('an admin requests a link: it is pending, empty-handed, not repeated, not w
   assert.equal((await ask(PRO, 'nobody')).status, 404);
   assert.equal((await h.links()).length, 1);
   // A pending link gives no access: nothing of the athlete's reaches the professional's session.
-  assert.equal((await h.call('GET', `/api/pro/athletes/${ATH}/training`, PRO)).status, 404, 'no read route is open yet, and a pending link opens none');
+  assert.equal((await h.call('GET', `/api/pro/athletes/${ATH}/training`, PRO)).status, 403, 'a pending link opens nothing');
   const list = await h.call('GET', '/api/admin/pro/links', ADMIN);
   assert.equal(list.body.links.length, 1);
   assert.ok(!list.raw.includes(SECRET_WORKOUT), 'metadata only');

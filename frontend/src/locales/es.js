@@ -2656,4 +2656,5 @@ export default {
   'Redeeming a professional code failed': 'Falló el canje de un código de profesional',
   'wrong professional codes': 'códigos de profesional incorrectos',
   'that code is not theirs, or does not exist': 'ese código no es suyo o no existe',
+  'that link does not share this': 'ese vínculo no comparte esto',
 }

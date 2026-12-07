@@ -31,7 +31,7 @@ buildNpmPackage rec {
     # whole directories rather than a list — a hand-kept list silently ships an incomplete tree
     # and the failure only shows up as ERR_MODULE_NOT_FOUND in the systemd journal.
     cp ./*.js $out/lib/opengym-api/
-    cp -r coach modules db $out/lib/opengym-api/
+    cp -r coach modules db pro $out/lib/opengym-api/
     # The way back to the file layout (docs/SELF_HOSTING.md): node scripts/export-json.mjs.
     mkdir -p $out/lib/opengym-api/scripts
     cp scripts/export-json.mjs $out/lib/opengym-api/scripts/
