@@ -48,6 +48,7 @@ body.in-console{font-size:15px}
   .con-top{
     display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:20;
     padding:calc(var(--sat) + var(--conn) + 8px) 16px 8px;
+    background:var(--bg);
     background:color-mix(in srgb,var(--bg) 88%,transparent);
     -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);
     border-bottom:var(--hair) solid var(--sep-op)
@@ -134,7 +135,7 @@ button.con-row{width:100%;text-align:start}
 .con-table td{padding:11px 14px;border-bottom:var(--hair) solid var(--sep);vertical-align:middle}
 .con-table tbody tr:last-child td{border-bottom:0}
 .con-table tbody tr[role="link"]{cursor:pointer}
-@media (hover:hover){.con-table tbody tr[role="link"]:hover td{background:color-mix(in srgb,var(--surface) 55%,var(--surface-2))}}
+@media (hover:hover){.con-table tbody tr[role="link"]:hover td{background:var(--surface-2);background:color-mix(in srgb,var(--surface) 55%,var(--surface-2))}}
 .con-table tbody tr:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .con-table tr.off td{opacity:.55}
 .con-cell-t{font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
@@ -162,7 +163,7 @@ button.con-row{width:100%;text-align:start}
 .con-empty-a{margin-top:14px;display:flex;justify-content:center}
 .con-error{
   display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;margin-bottom:16px;
-  border-radius:var(--r-card);background:color-mix(in srgb,var(--red) 12%,var(--surface));color:var(--label)
+  border-radius:var(--r-card);background:rgba(255,69,58,0.12);background:color-mix(in srgb,var(--red) 12%,var(--surface));color:var(--label)
 }
 .con-error>.icn{color:var(--red);font-size:20px;flex:none}
 .con-error-t{font-weight:600;font-size:14.5px}
@@ -185,9 +186,9 @@ button.con-row{width:100%;text-align:start}
   background:var(--surface-2);color:var(--label-2)
 }
 .adm-pill::before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
-.adm-pill.ok{background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
-.adm-pill.warn{background:color-mix(in srgb,var(--yellow) 18%,transparent);color:var(--yellow)}
-.adm-pill.bad{background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
+.adm-pill.ok{background:rgba(48,209,88,0.16);background:color-mix(in srgb,var(--green) 16%,transparent);color:var(--green)}
+.adm-pill.warn{background:rgba(255,214,10,0.18);background:color-mix(in srgb,var(--yellow) 18%,transparent);color:var(--yellow)}
+.adm-pill.bad{background:rgba(255,69,58,0.16);background:color-mix(in srgb,var(--red) 16%,transparent);color:var(--red)}
 .adm-pill.acc{background:var(--acc-soft);color:var(--acc)}
 
 /* the one-line "what state is this in" under the card title */
@@ -252,8 +253,8 @@ button.con-row{width:100%;text-align:start}
   margin-top:10px;padding:10px 12px;border-radius:var(--r);font-size:13.5px;line-height:1.45;
   background:var(--surface-2);color:var(--label)
 }
-.adm-result.ok{background:color-mix(in srgb,var(--green) 14%,transparent)}
-.adm-result.bad{background:color-mix(in srgb,var(--red) 14%,transparent)}
+.adm-result.ok{background:rgba(48,209,88,0.14);background:color-mix(in srgb,var(--green) 14%,transparent)}
+.adm-result.bad{background:rgba(255,69,58,0.14);background:color-mix(in srgb,var(--red) 14%,transparent)}
 .adm-result b{display:block;margin-bottom:2px}
 
 /* advanced / activity folds */
@@ -297,8 +298,9 @@ button.con-row{width:100%;text-align:start}
 .adm-hero{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:6px 2px 2px}
 .adm-hero-av{
   width:52px;height:52px;border-radius:16px;display:grid;place-items:center;font-size:26px;
+  background:linear-gradient(135deg,var(--acc),var(--teal));
   background:linear-gradient(135deg,var(--acc),color-mix(in srgb,var(--acc) 55%,var(--teal)));
-  color:var(--on-acc);margin-bottom:8px;box-shadow:0 8px 24px -8px color-mix(in srgb,var(--acc) 55%,transparent)
+  color:var(--on-acc);margin-bottom:8px;box-shadow:0 8px 24px -8px rgba(0,0,0,0.3);box-shadow:0 8px 24px -8px color-mix(in srgb,var(--acc) 55%,transparent)
 }
 .adm-hero h2{margin:0 0 4px;font-size:22px;letter-spacing:-.022em}
 .adm-hero p{margin:0 0 14px;font-size:14px;line-height:1.5;color:var(--label-2)}

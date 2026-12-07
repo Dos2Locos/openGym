@@ -1,6 +1,6 @@
 import { describe, expect, test, it } from 'vitest'
-import { exAvailable, eqAvailable, profileEquipment, newProfile, ACC_V, ALL_EQUIPMENT, ACCESSORIES, accessoriesOf, equipmentList, eqLabel, needsOf, chipEquipment, missingEquipment, typeName, NAME_LANGS, _setInstance } from './equipment.js'
-import { t } from './i18n-core.js'
+import { activeProfile, exAvailable, eqAvailable, profileEquipment, newProfile, ACC_V, ALL_EQUIPMENT, ACCESSORIES, accessoriesOf, equipmentList, eqLabel, needsOf, chipEquipment, missingEquipment, typeName, NAME_LANGS, _setInstance } from './equipment.js'
+import { t, LANGS, DERIVED_LOCALES } from './i18n-core.js'
 import { EXIDX } from './exercises.js'
 
 // QA 1.3.11: an imported custom exercise is stored with eq "custom", which no profile can tick, so
@@ -28,6 +28,33 @@ describe('exAvailable', () => {
   })
 })
 
+// "I own no dumbbells" (Discord, deamondo): the switch in the Dumbbells sheet, S.dumbbells.none.
+describe('owning no dumbbells', () => {
+  const NONE = { dumbbells: { none: { on: true, _ts: 1 } } }
+  const bench = { id: '0289', n: 'dumbbell bench press', eq: 'dumbbell' }
+
+  test('filters dumbbell lifts with no profile at all, and nothing else', () => {
+    expect(exAvailable({}, bench)).toBe(true)
+    const p = activeProfile(NONE)
+    expect(p).toMatchObject({ id: '', name: 'Everything but dumbbells' })
+    expect(exAvailable(NONE, { n: 'dumbbell curl', eq: 'dumbbell' })).toBe(false)
+    expect(exAvailable(NONE, { n: 'barbell curl', eq: 'barbell' })).toBe(true)
+    expect(exAvailable(NONE, { n: 'chin-up', eq: 'body weight' })).toBe(true)
+    // A dumbbell lift on a bench: the bench is not the problem, the bells are.
+    expect(exAvailable(NONE, bench)).toBe(false)
+  })
+
+  test('holds under a profile that has dumbbells ticked, and goes when switched off', () => {
+    const S = { ...NONE, equipFilterOn: true, activeEquipId: 'home', equipProfiles: [{ id: 'home', name: 'Home', equipment: ['dumbbell', 'barbell'], accV: ACC_V }] }
+    expect(activeProfile(S).name).toBe('Home')
+    expect(exAvailable(S, { n: 'dumbbell curl', eq: 'dumbbell' })).toBe(false)
+    expect(exAvailable(S, { n: 'barbell curl', eq: 'barbell' })).toBe(true)
+    const off = { ...S, dumbbells: { none: { on: false, _ts: 2 } } }
+    expect(exAvailable(off, { n: 'dumbbell curl', eq: 'dumbbell' })).toBe(true)
+    expect(activeProfile({ dumbbells: { none: { on: false, _ts: 2 } } })).toBe(null)
+  })
+})
+
 // "dumbbell bench press" is tagged `dumbbell` and "chin-up" `body weight`, so the catalogue's
 // equipment value alone let a dumbbells-only profile see a bench and a bare one see a bar.
 describe('bench and pull-up bar', () => {
@@ -36,8 +63,9 @@ describe('bench and pull-up bar', () => {
 
   test('are read off the exercise name, whatever its equipment tag says', () => {
     expect(accessoriesOf(ex('dumbbell bench press', 'dumbbell'))).toEqual(['bench'])
-    expect(accessoriesOf(ex('dumbbell incline curl', 'dumbbell'))).toEqual(['bench'])
-    expect(accessoriesOf(ex('decline sit-up', 'body weight'))).toEqual(['bench'])
+    // Incline and decline work needs a bench that tilts (1.4.5).
+    expect(accessoriesOf(ex('dumbbell incline curl', 'dumbbell'))).toEqual(['bench', 'adjustable bench'])
+    expect(accessoriesOf(ex('decline sit-up', 'body weight'))).toEqual(['bench', 'adjustable bench'])
     expect(accessoriesOf(ex('chin-up', 'body weight'))).toEqual(['pull-up bar'])
     expect(accessoriesOf(ex('hanging leg raise', 'body weight'))).toEqual(['pull-up bar'])
   })
@@ -103,7 +131,7 @@ describe('instance equipment', () => {
 
   test('added types come after the catalogue and before the accessories', () => {
     const list = equipmentList(inst)
-    expect(list.slice(-4)).toEqual(['x-step', 'x-ball', ...ACCESSORIES])
+    expect(list.slice(-(2 + ACCESSORIES.length))).toEqual(['x-step', 'x-ball', ...ACCESSORIES])
     expect(list.slice(0, ALL_EQUIPMENT.length - ACCESSORIES.length)).toEqual(ALL_EQUIPMENT.slice(0, -ACCESSORIES.length))
   })
 
@@ -117,28 +145,28 @@ describe('instance equipment', () => {
   test('needsOf adds the instance needs to the accessories', () => {
     expect(needsOf(lunge, inst)).toEqual(['x-step'])
     expect(needsOf(lunge, null)).toEqual([])
-    expect(needsOf({ id: '0336', n: 'dumbbell incline lunge', eq: 'dumbbell' }, inst)).toEqual(['bench', 'x-step'])
+    expect(needsOf({ id: '0336', n: 'dumbbell incline lunge', eq: 'dumbbell' }, inst)).toEqual([...accessoriesOf({ id: '0336', n: 'dumbbell incline lunge', eq: 'dumbbell' }), 'x-step'])
     expect(needsOf(lunge, { ...inst, types: [ball] })).toEqual([])
   })
 
   test('a missing extra need hides the exercise, having it shows it', () => {
-    expect(eqAvailable(['dumbbell'], lunge, inst)).toBe(false)
-    expect(eqAvailable(['dumbbell', 'x-step'], lunge, inst)).toBe(true)
-    expect(eqAvailable(['dumbbell'], lunge, { ...inst, needs: {} })).toBe(true)
+    expect(eqAvailable(['dumbbell'], lunge, undefined, inst)).toBe(false)
+    expect(eqAvailable(['dumbbell', 'x-step'], lunge, undefined, inst)).toBe(true)
+    expect(eqAvailable(['dumbbell'], lunge, undefined, { ...inst, needs: {} })).toBe(true)
   })
 
   test('an empty profile keeps body weight that needs nothing', () => {
-    expect(eqAvailable([], pushUp, inst)).toBe(true)
+    expect(eqAvailable([], pushUp, undefined, inst)).toBe(true)
   })
 
   test('a deleted type neither hides a custom exercise nor a catalogue one', () => {
     const own = { id: 'c1', n: 'roman chair sit-up', eq: 'x-chair', custom: true }
     const withChair = { ...inst, types: [...inst.types, { id: 'x-chair', name: 'Roman chair' }] }
-    expect(eqAvailable(['dumbbell'], own, withChair)).toBe(false)
-    expect(eqAvailable(['x-chair'], own, withChair)).toBe(true)
+    expect(eqAvailable(['dumbbell'], own, undefined, withChair)).toBe(false)
+    expect(eqAvailable(['x-chair'], own, undefined, withChair)).toBe(true)
     // the admin deletes it: the server drops it from needs, the custom exercise stays
-    expect(eqAvailable(['dumbbell'], own, inst)).toBe(true)
-    expect(eqAvailable(['dumbbell'], lunge, { ...inst, types: [ball] })).toBe(true)
+    expect(eqAvailable(['dumbbell'], own, undefined, inst)).toBe(true)
+    expect(eqAvailable(['dumbbell'], lunge, undefined, { ...inst, types: [ball] })).toBe(true)
   })
 
   test('exAvailable reads the instance set by the store', () => {
@@ -195,6 +223,52 @@ describe('added types in several languages', () => {
     expect(NAME_LANGS).toContain('en')
     expect(NAME_LANGS).toContain('pt-BR')
     expect(NAME_LANGS).not.toContain('de-CH')
-    expect(NAME_LANGS.length).toBe(19)
+    expect(NAME_LANGS).toContain('ja')
+    expect(NAME_LANGS).toContain('sv')
+    expect(NAME_LANGS.length).toBe(Object.keys(LANGS).length - Object.keys(DERIVED_LOCALES).length)
+  })
+})
+
+// Discord (deamondo, 10-23): a body-weight-only profile still listed the inverted row, and a
+// dumbbell fly showed without a bench, because neither name says what it hangs from or lies on.
+describe('kit the name does not mention (catalogue "needs")', () => {
+  const profile = equipment => ({ equipFilterOn: true, activeEquipId: 'p', equipProfiles: [{ id: 'p', name: 'P', equipment, accV: ACC_V }] })
+
+  test('an inverted row needs a bar, the table version does not', () => {
+    expect(accessoriesOf(EXIDX['0499'])).toEqual(['pull-up bar'])
+    expect(exAvailable(profile([]), EXIDX['0499'])).toBe(false)
+    expect(exAvailable(profile(['pull-up bar']), EXIDX['0499'])).toBe(true)
+    expect(exAvailable(profile([]), EXIDX['3381'])).toBe(true)
+  })
+
+  test('a dumbbell fly and a pullover need a bench', () => {
+    for (const id of ['0308', '0375']) {
+      expect(exAvailable(profile(['dumbbell']), EXIDX[id])).toBe(false)
+      expect(exAvailable(profile(['dumbbell', 'bench']), EXIDX[id])).toBe(true)
+    }
+  })
+
+  test('a floor pullover stays benchless', () => {
+    expect(accessoriesOf(EXIDX['4318'])).toEqual([])
+  })
+})
+
+describe('massage ball and foam roller', () => {
+  test('are two pieces of kit', () => {
+    expect(EXIDX['4465'].eq).toBe('massage ball')
+    expect(EXIDX['5394'].eq).toBe('roller')
+    expect(ALL_EQUIPMENT).toContain('massage ball')
+    expect(eqAvailable(['roller'], EXIDX['4465'])).toBe(false)
+  })
+
+  test('a profile that had the roller keeps the ball work until saved again', () => {
+    expect(eqAvailable(profileEquipment({ equipment: ['roller'], accV: 1 }), EXIDX['4465'])).toBe(true)
+    expect(eqAvailable(profileEquipment({ equipment: ['roller'] }), EXIDX['4465'])).toBe(true)
+    expect(eqAvailable(profileEquipment({ equipment: ['dumbbell'], accV: 1 }), EXIDX['4465'])).toBe(false)
+    expect(eqAvailable(profileEquipment({ equipment: ['roller'], accV: ACC_V }), EXIDX['4465'])).toBe(false)
+  })
+
+  test('a version 1 profile does not get the bench back', () => {
+    expect(profileEquipment({ equipment: ['dumbbell'], accV: 1 })).toEqual(['dumbbell'])
   })
 })
