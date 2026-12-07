@@ -76,6 +76,13 @@ const LABELS = {
   'pro.code.redeem': () => t('Redeemed a professional code'),
   'pro.code.fail': () => t('Redeeming a professional code failed'),
   'pro.denied': () => t('Blocked a professional from reaching an athlete’s data'),
+  // Health data and who has seen it (X1): the athlete's consent to share Health with a
+  // professional, its withdrawal, the download of their own access record, and the declaration of
+  // being of age that the consent needs. `msg` of a grant is the version of the notice accepted.
+  'pro.health.grant': () => t('Agreed to share health data with a professional'),
+  'pro.health.revoke': () => t('Stopped sharing health data with a professional'),
+  'pro.access.export': () => t('Downloaded their record of who has seen their data'),
+  'auth.adult.declare': () => t('Declared being of legal age'),
   'admin.audit.clear': () => t('Cleared the activity log'),
   // The server's own moves (api/db/legacy-import.js): its data brought over from the JSON files of
   // an instance from before PostgreSQL, and a start that LEGACY_IMPORT=ignore let past a refusal.
@@ -126,6 +133,8 @@ const REASONS = {
   'not-professional': () => t('the account is not a professional'),
   'no-code': () => t('that code is not theirs, or does not exist'),
   'no-scope': () => t('that link does not share this'),
+  'no-health-consent': () => t('health data is not agreed to under the current notice'),
+  'age-declaration-missing': () => t('no declaration of being at least 14'),
   'no-link': () => t('that link is not theirs, or does not exist'),
   'passkey-limit': () => t('the profile already has as many passkeys as it can hold'),
   // What an `auth.throttled` pause was for.

@@ -370,14 +370,16 @@ function credToJSON(cred) {
 export function passkeyError(e, fallback) {
   switch (e?.data?.code) {
     case 'invite': return t('That invite code is not valid.')
+    case 'age14': return t('You need to be at least 14 to create a profile.')
     case 'unknown-credential': return t('This server doesn’t know that passkey. Make a profile first.')
     case 'disabled': return t('This account has been disabled.')
     case 'challenge-expired': return t('That took a little too long. Give it another go.')
   }
   return e?.message || fallback
 }
-export async function passkeyRegister(name, code) {
-  const { cid, options } = await api('/api/register/options', { method: 'POST', body: JSON.stringify({ name, code: code || '' }) })
+// `age14` is the declaration of being at least 14 (X1): the server refuses a sign-up without it.
+export async function passkeyRegister(name, code, age14) {
+  const { cid, options } = await api('/api/register/options', { method: 'POST', body: JSON.stringify({ name, code: code || '', age14: age14 === true }) })
   const cred = await navigator.credentials.create({ publicKey: toCreationOptions(options) })
   const res = await api('/api/register/verify', { method: 'POST', body: JSON.stringify({ cid, credential: credToJSON(cred) }) })
   return res.user
@@ -417,8 +419,8 @@ export async function passwordLogin(name, password) {
 }
 // `email` is optional, and sent only when there is one: a server from before the field would
 // otherwise ignore it without a word, which is the same thing.
-export async function passwordRegister(name, password, code, email) {
-  return (await post('/api/register/password', { name, password, code: code || '', ...(email ? { email } : {}) })).user
+export async function passwordRegister(name, password, code, email, age14) {
+  return (await post('/api/register/password', { name, password, code: code || '', age14: age14 === true, ...(email ? { email } : {}) })).user
 }
 export async function passwordResetRedeem(name, code, next) {
   return (await post('/api/login/password-reset', { name, code, next })).user

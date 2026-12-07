@@ -15,7 +15,7 @@ import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CoachIntake from './CoachIntake.jsx'
 import { requestPlan, disclosure } from '../lib/coach-api.js'
-import { CONSENT_VERSION, CATEGORY_TEXT } from '../lib/coach.js'
+import { CONSENT_VERSION, CATEGORY_TEXT, COACH_HEALTH_VERSION } from '../lib/coach.js'
 import { setLang } from '../lib/i18n.js'
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -52,6 +52,7 @@ vi.mock('../lib/coach-api.js', () => ({
   JOB_ERRORS: { busy: 'the app’s busy line' },
 }))
 vi.mock('../coach.css', () => ({}))
+vi.mock('../lib/api.js', () => ({ api: vi.fn(() => Promise.resolve({ ok: true })) }))
 
 let host, root
 const fresh = () => ({
@@ -100,6 +101,7 @@ const typeIn = (el, value) => act(() => {
 const walkTo = target => {
   for (let i = 0; i < 12 && eyebrow() !== target; i++) {
     if (eyebrow() === 'Before we start') { tap('button', 'I understand'); continue }
+    if (eyebrow() === 'Health data') { tap('button', 'Not now'); continue }
     if (footBtn().disabled) {
       if (eyebrow() === 'Your goal') tap('.ob-choice', 'Build muscle')
       else if (eyebrow() === 'Experience') tap('.ob-choice', 'Training regularly')
@@ -138,6 +140,10 @@ describe('CoachIntake — the consent screen', () => {
     expect(mocks.S.coach.consent.version).toBe(CONSENT_VERSION)
     expect(Date.parse(mocks.S.coach.consent.agreedAt)).not.toBeNaN()
     expect(mocks.S.coach.profile).toBe(null)          // nothing else written yet
+    expect(mocks.S.coach.consent.health).toBeUndefined()   // the health consent is a screen of its own
+    expect(eyebrow()).toBe('Health data')
+    tap('button', 'Not now')
+    expect(mocks.S.coach.consent.health).toBeUndefined()
     expect(eyebrow()).toBe('Your goal')
     expect(all('.ob-dot')).toHaveLength(7)
   })
@@ -158,6 +164,8 @@ describe('CoachIntake — the consent screen', () => {
     expect(all('.ob-dot')).toHaveLength(0)
     tap('button', 'I understand')
     expect(mocks.S.coach.consent.version).toBe(CONSENT_VERSION)
+    expect(eyebrow()).toBe('Health data')                            // offered once more, not insisted on
+    tap('button', 'Not now')
     expect(mocks.S.coach.profile.goal).toBe('strength')            // the answers stay as they were
     expect(mocks.nav).toHaveBeenCalledWith('/coach', { replace: true })
     expect(vi.mocked(requestPlan)).not.toHaveBeenCalled()
@@ -234,7 +242,7 @@ describe('CoachIntake — the consent screen', () => {
 
 describe('CoachIntake — the two answers that gate the flow', () => {
   it('will not leave the goal screen until one is picked', () => {
-    mount(); tap('button', 'I understand')
+    mount(); tap('button', 'I understand'); tap('button', 'Not now')
     expect(footBtn().disabled).toBe(true)
     expect(host.querySelector('.ob-hint').textContent).toBe('Pick one to continue.')
     cont()
@@ -313,6 +321,8 @@ describe('CoachIntake — moving around', () => {
     expect(eyebrow()).toBe('Experience')
     act(() => host.querySelector('.iconbtn').click())
     expect(eyebrow()).toBe('Your goal')
+    act(() => host.querySelector('.iconbtn').click())
+    expect(eyebrow()).toBe('Health data')
     act(() => host.querySelector('.iconbtn').click())
     expect(eyebrow()).toBe('Before we start')
     act(() => host.querySelector('.iconbtn').click())
@@ -522,5 +532,96 @@ describe('CoachIntake — the editor behind ?edit=1', () => {
     editing(PROFILE, [{ id: 'c9', role: 'coach', kind: 'text', text: 'hi', at: 1 }])
     mount(); walkTo('Almost there'); cont()
     expect(mocks.S.coach.chat.map(m => m.kind)).toEqual(['text', 'intake'])
+  })
+})
+
+
+describe('CoachIntake — the health consent (X1)', () => {
+  const toHealth = () => { mount(); tap('button', 'I understand') }
+
+  it('has its own screen with its own words, names the provider, warns about free text and about rehabilitation', async () => {
+    vi.mocked(disclosure).mockResolvedValue({ categories: ['plan'], providerLabel: 'Anthropic', adult: false })
+    toHealth(); await settle()
+    expect(eyebrow()).toBe('Health data')
+    const text = host.textContent
+    expect(text).toContain('Your limitations and injuries')
+    expect(text).toContain('What you type freely')
+    expect(text).toContain('does not prescribe rehabilitation')
+    expect(text).toContain('whenever you like from the Coach menu')
+    expect(text).toContain('Anthropic may handle this data outside the European Economic Area')
+  })
+
+  it('names the region the admin declared', async () => {
+    vi.mocked(disclosure).mockResolvedValue({ categories: ['plan'], providerLabel: 'Mistral', region: 'eee', adult: false })
+    toHealth(); await settle()
+    expect(host.textContent).toContain('Mistral handles this data inside the European Economic Area, as declared by whoever runs this instance.')
+    expect(host.textContent).not.toContain('outside the European Economic Area')
+  })
+
+  it('the consent screen itself carries the free-text warning next to the data it lists, and the provider', async () => {
+    vi.mocked(disclosure).mockResolvedValue({ categories: ['plan'], providerLabel: 'Anthropic', payer: 'instance' })
+    mount(); await settle()
+    expect(eyebrow()).toBe('Before we start')
+    expect(host.textContent).toContain('What you type freely (session notes, messages, the notes in your profile) is sent as you write it')
+    expect(host.textContent).toContain('Anthropic may handle this data outside the European Economic Area')
+  })
+
+  it('nothing is ticked, the declaration is needed first, and allowing records this version and the declaration', async () => {
+    vi.mocked(disclosure).mockResolvedValue({ categories: ['plan'], providerLabel: 'Anthropic', adult: false })
+    const { api } = await import('../lib/api.js')
+    toHealth(); await settle()
+    const box = host.querySelector('[role=checkbox]')
+    expect(box.getAttribute('aria-checked')).toBe('false')
+    expect(find('button', 'Allow health data').disabled).toBe(true)
+    act(() => box.click())
+    expect(find('button', 'Allow health data').disabled).toBe(false)
+    await act(async () => { find('button', 'Allow health data').click() }); await settle()
+    expect(api).toHaveBeenCalledWith('/api/me/adult', { method: 'POST', body: JSON.stringify({ adult: true }) })
+    const h = mocks.S.coach.consent.health
+    expect(h.version).toBe(COACH_HEALTH_VERSION)
+    expect(h.adult).toBe(true)
+    expect(Date.parse(h.agreedAt)).not.toBeNaN()
+    expect(mocks.S.coach.consent.version).toBe(CONSENT_VERSION)      // the general consent is untouched
+    expect(eyebrow()).toBe('Your goal')
+  })
+
+  it('an account that already declared being of age is not asked again, and nothing is posted', async () => {
+    vi.mocked(disclosure).mockResolvedValue({ categories: ['plan'], providerLabel: 'Anthropic', adult: true })
+    const { api } = await import('../lib/api.js')
+    vi.mocked(api).mockClear()
+    toHealth(); await settle()
+    expect(host.querySelector('[role=checkbox]')).toBe(null)
+    await act(async () => { find('button', 'Allow health data').click() }); await settle()
+    expect(api).not.toHaveBeenCalled()
+    expect(mocks.S.coach.consent.health.adult).toBe(true)
+  })
+
+  it('reached from the Coach by itself (?health=1) it goes back there, allowed or not', async () => {
+    mocks.S.coach = { consent: { agreedAt: '2026-09-01T00:00:00Z', version: CONSENT_VERSION }, profile: { goal: 'strength', limitations: 'knee' }, chat: [] }
+    mocks.search = 'health=1'
+    vi.mocked(disclosure).mockResolvedValue({ categories: ['plan'], providerLabel: 'Anthropic', adult: true })
+    mount(); await settle()
+    expect(eyebrow()).toBe('Health data')
+    tap('button', 'Not now')
+    expect(mocks.nav).toHaveBeenCalledWith('/coach', { replace: true })
+    expect(mocks.S.coach.consent.health).toBeUndefined()
+    mocks.nav.mockReset()
+    await act(async () => { find('button', 'Allow health data').click() }); await settle()
+    expect(mocks.S.coach.consent.health.version).toBe(COACH_HEALTH_VERSION)
+    expect(mocks.nav).toHaveBeenCalledWith('/coach', { replace: true })
+  })
+
+  it('renewing the general consent keeps a health consent already given', () => {
+    mocks.S.coach = { consent: { agreedAt: '2026-09-01T00:00:00Z', version: CONSENT_VERSION - 1, health: { agreedAt: '2026-09-02T00:00:00Z', version: COACH_HEALTH_VERSION, adult: true } }, profile: { goal: 'strength' }, chat: [] }
+    mount(); tap('button', 'I understand')
+    expect(mocks.S.coach.consent.health.agreedAt).toBe('2026-09-02T00:00:00Z')
+    expect(mocks.nav).toHaveBeenCalledWith('/coach', { replace: true })       // no second health screen
+  })
+
+  it('the editor never asks for it', () => {
+    mocks.search = 'edit=1'
+    mocks.S.coach = { consent: { agreedAt: '2026-09-01T00:00:00Z', version: CONSENT_VERSION }, profile: { goal: 'strength' }, chat: [] }
+    mount()
+    expect(eyebrow()).toBe('Your goal')
   })
 })

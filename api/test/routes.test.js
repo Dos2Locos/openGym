@@ -20,7 +20,7 @@ function harness() {
   const routes = coachRoutes({
     json: (res, status, body) => { res.status = status; res.body = body; },
     readBody: async req => req.body || {},
-    readSession: () => ({ id: 'admin-1', admin: true }),
+    readSession: () => ({ id: 'admin-1', admin: true, ...(out.user || {}) }),
     requireAdmin: () => true
   });
   const call = async (key, body) => { const res = {}; await routes[key]({ body }, res); return res; };
@@ -326,4 +326,12 @@ test('the admin declares where the provider treats the data; the disclosure carr
   // A model change next to it does not drop the declaration, and connecting does not either.
   await call('POST /api/admin/coach/config', { region: 'eee', model: 'gpt-x' });
   assert.equal((await call('GET /api/coach/disclosure')).body.region, 'eee');
+});
+
+test('the disclosure says whether the account declared being of age (X1)', async () => {
+  fresh();
+  const h = harness();
+  assert.equal((await h.call('GET /api/coach/disclosure')).body.adult, false);
+  h.user = { adult: '2026-01-01T00:00:00.000Z' };
+  assert.equal((await h.call('GET /api/coach/disclosure')).body.adult, true);
 });

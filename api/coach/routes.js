@@ -49,9 +49,12 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin }) {
     // that reads it sits behind a session anyway, and on an invite-only instance which provider
     // this box is wired to is nobody's business who has not been let in.
     'GET /api/coach/disclosure': async (req, res) => {
-      if (!readSession(req)) return json(res, 401, { error: 'not signed in' });
+      const user = readSession(req);
+      if (!user) return json(res, 401, { error: 'not signed in' });
       const cfg = cfgStore.load();
       json(res, 200, {
+        // Whether this account declared being of age, which the Coach's health consent needs (X1).
+        adult: typeof user.adult === 'string' && user.adult !== '',
         provider: cfg.provider,
         providerLabel: cfgStore.providerMeta(cfg).label,
         // Where the admin declared the provider treats the data ('eee', or null when they did not):

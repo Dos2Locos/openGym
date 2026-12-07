@@ -4,7 +4,8 @@ import {
   pushSnapshot, revertLast, canRevert, appendLog, applyChangeSet, applyCreatedPlan,
   recordDismissal, validateProposal, coachAvailable, hasConsent,
   recordDebrief, logEntry, lightBundle, changeValues,
-  CHANGE_TYPES, SNAPSHOT_MAX, LOG_MAX, CONSENT_VERSION
+  CHANGE_TYPES, SNAPSHOT_MAX, LOG_MAX, CONSENT_VERSION,
+  hasHealthConsent, giveHealthConsent, withdrawHealthConsent, hasLimitations, COACH_HEALTH_VERSION
 } from './coach.js'
 import { registerCustom } from './exercises.js'
 
@@ -694,5 +695,46 @@ describe('what the log keeps, so a decision never makes a proposal vanish', () =
     expect(b.basedOn).toBeUndefined()
     expect(Object.keys(b.routines[0].ex[0])).not.toContain('secret')
     expect(lightBundle(null)).toBeNull()
+  })
+})
+
+describe('the Coach\'s health consent (X1)', () => {
+  const base = () => ({ coach: { consent: { agreedAt: '2026-07-01T00:00:00Z', version: CONSENT_VERSION }, profile: { limitations: 'left knee' } } })
+
+  it('is not given by the general consent, and a state that never wrote it is a no', () => {
+    expect(hasHealthConsent(base())).toBe(false)
+    expect(hasHealthConsent({})).toBe(false)
+    expect(hasHealthConsent(null)).toBe(false)
+  })
+
+  it('giving it writes this version, the date and the declaration next to the general consent; withdrawing removes only that', () => {
+    const S = base()
+    expect(giveHealthConsent(S, new Date('2026-08-01T10:00:00Z'))).toBe(true)
+    expect(S.coach.consent).toEqual({ agreedAt: '2026-07-01T00:00:00Z', version: CONSENT_VERSION, health: { agreedAt: '2026-08-01T10:00:00.000Z', version: COACH_HEALTH_VERSION, adult: true } })
+    expect(hasHealthConsent(S)).toBe(true)
+    expect(withdrawHealthConsent(S)).toBe(true)
+    expect(S.coach.consent).toEqual({ agreedAt: '2026-07-01T00:00:00Z', version: CONSENT_VERSION })
+    expect(hasHealthConsent(S)).toBe(false)
+    expect(withdrawHealthConsent(S)).toBe(false)
+  })
+
+  it('cannot be given without the general consent', () => {
+    const S = { coach: { consent: null } }
+    expect(giveHealthConsent(S)).toBe(false)
+    expect(S.coach.consent).toBe(null)
+  })
+
+  it('an older version, or one without the declaration of age, does not stand', () => {
+    const S = base(); giveHealthConsent(S)
+    S.coach.consent.health.version = COACH_HEALTH_VERSION - 1
+    expect(hasHealthConsent(S)).toBe(false)
+    S.coach.consent.health.version = COACH_HEALTH_VERSION; delete S.coach.consent.health.adult
+    expect(hasHealthConsent(S)).toBe(false)
+  })
+
+  it('knows when the person wrote limitations', () => {
+    expect(hasLimitations(base())).toBe(true)
+    expect(hasLimitations({ coach: { profile: { limitations: '  ' } } })).toBe(false)
+    expect(hasLimitations({ coach: { profile: {} } })).toBe(false)
   })
 })

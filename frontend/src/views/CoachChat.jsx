@@ -24,7 +24,7 @@ import { speedUnitOf } from '../lib/speed.js'
 import { DEMO } from '../lib/demo.js'
 import { MOBILE } from '../lib/mobile.js'
 import {
-  coachAvailable, hasConsent, emptyCoach, appendChat, recordTiming, estimateMs, profileLines,
+  coachAvailable, hasConsent, hasHealthConsent, hasLimitations, withdrawHealthConsent, emptyCoach, appendChat, recordTiming, estimateMs, profileLines,
   markStale, applicable, applyChangeSet, applyCreatedPlan, recordDismissal, recordDebrief, logEntry,
   changeTitle, changeValues, exName, canRevert, revertLast
 } from '../lib/coach.js'
@@ -162,12 +162,22 @@ export default function CoachChat() {
       {community && <Row icon="person" iconTint="var(--teal)" title={t('Compare with others here')} subtitle={t('Anonymous medians from this instance')} accessory="chevron" onClick={() => { close(); showCohort() }} />}
       <Row icon="history" iconTint="var(--blue)" title={t('Everything the Coach proposed')} subtitle={t('Plans, suggestions and debriefs, kept')} accessory="chevron" onClick={() => { close(); showHistory() }} />
       {idle && <Row icon="clipboard" iconTint="var(--indigo)" title={t('Start a new plan')} subtitle={t('A fresh plan from your answers; your workouts stay')} accessory="chevron" onClick={() => { close(); askNewPlan() }} />}
+      {hasHealthConsent(S)
+        ? <Row icon="shield" iconTint="var(--green)" title={t('Health data: allowed')} subtitle={t('Take it back: from the next request nothing health-related is sent')} accessory="chevron" onClick={() => { close(); doWithdrawHealth() }} />
+        : <Row icon="shield" iconTint="var(--orange)" title={t('Allow health data')} subtitle={t('Optional: lets the Coach take your limitations into account')} accessory="chevron" onClick={() => closeThenNav(close, '/coach/intake?health=1')} />}
       <Row icon="pencil" iconTint="var(--indigo)" title={t('Edit my answers')} subtitle={t('Goal, days, equipment, limits')} accessory="chevron" onClick={() => closeThenNav(close, '/coach/intake?edit=1')} />
       <Row icon="clock" iconTint="var(--purple)" title={t('Automatic reviews')} subtitle={cadenceLabel(coach)} accessory="chevron" onClick={() => { close(); cadenceSheet(openSheet, update) }} />
       {canRevert(S) && <Row icon="reset" iconTint="var(--blue)" title={t('Undo the last Coach changes')} accessory="chevron" onClick={() => { close(); doRevert() }} />}
     </div>
     <div style={{ height: 10 }} />
   </div>)
+
+  const doWithdrawHealth = () => confirmSheet({
+    title: t('Stop sending health data to the Coach?'),
+    message: t('From your next request on, the Coach gets none of it. Your answers stay on your profile.'),
+    confirmText: t('Stop sending'), danger: true,
+    onConfirm: () => { update(s => { withdrawHealthConsent(s) }); toast(t('Health data is no longer sent to the Coach')) }
+  })
 
   const doRevert = () => confirmSheet({
     title: t('Undo the last Coach changes?'),
@@ -196,7 +206,12 @@ export default function CoachChat() {
       <button className="iconbtn" onClick={menu} aria-label={t('More')}><Icon name="more" /></button>
     </div>
 
+    <div className="chat-ai" role="note">{t('You are talking to an AI, not a person.')}</div>
     <div className="msgs">
+      {hasLimitations(S) && !hasHealthConsent(S) && <div className="chat-health" role="note">
+        {t('Your limitations are not being sent to the Coach, because you have not allowed health data. Its plans cannot take them into account.')}
+        <Button size="sm" onClick={() => nav('/coach/intake?health=1')}>{t('Allow health data')}</Button>
+      </div>}
       <Bubble role="coach">{t('Hi, I’m your Coach. I build your plan from your answers and adjust it from what you actually log. Nothing changes until you say so.')}</Bubble>
 
       {(coach.chat || []).map(m => <Message key={m.id} m={m} S={S} profile={coach.profile} openSheet={openSheet} />)}

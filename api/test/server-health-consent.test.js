@@ -177,3 +177,18 @@ test('sign-up without the declaration of being 14 is refused and creates nothing
   const u = await user(h, PLAIN);
   assert.equal(u.age14, undefined, 'accounts from before the rule are untouched');
 });
+
+test('the declaration of being of age has its own route: idempotent, true only, and the Coach disclosure tells', async t => {
+  const h = await start(t);
+  assert.equal((await h.call('POST', '/api/me/adult', ATH, { adult: false })).status, 400);
+  assert.equal((await h.call('POST', '/api/me/adult', null, { adult: true })).status, 401);
+  assert.equal((await user(h, ATH)).adult, undefined);
+  assert.equal((await h.call('POST', '/api/me/adult', ATH, { adult: true })).status, 200);
+  const first = (await user(h, ATH)).adult;
+  assert.match(first, /^\d{4}-/);
+  assert.equal((await h.call('POST', '/api/me/adult', ATH, { adult: true })).status, 200);
+  assert.equal((await user(h, ATH)).adult, first, 'the date of the first declaration is kept');
+  assert.equal((await storedAudit(h.dataDir)).filter(e => e.ev === 'auth.adult.declare').length, 1);
+  assert.equal((await h.call('GET', '/api/me/pro', ATH)).body.healthNotice.adult, true);
+  assert.equal((await h.call('GET', '/api/me/pro', ATH2)).body.healthNotice.adult, false);
+});

@@ -31,6 +31,8 @@ function linkView(l) {
 }
 
 const DENIED = { error: 'forbidden' };
+// What a health grant says in the activity log: the version of the notice accepted.
+const NOTICE_MSG = `v${HEALTH_NOTICE_VERSION}`;
 const ENDED_VISIBLE_MS = 30 * 86400000;   // how long an athlete is shown a link the other side ended
 
 /** The signed-in account, or a 401. */
@@ -182,9 +184,21 @@ const routes = {
     if (!done) return json(res, 409, { error: 'the link changed, reload and try again' });
     const target = userById(link.professionalId) || { id: link.professionalId };
     audit(req, accepting ? 'pro.link.accept' : 'pro.link.scopes', { user: me, target, msg: scopes.join(',') || 'none' });
-    if (scopes.includes('health') && !standing) audit(req, 'pro.health.grant', { user: me, target, msg: 'v' + HEALTH_NOTICE_VERSION });
+    if (scopes.includes('health') && !standing) audit(req, 'pro.health.grant', { user: me, target, msg: NOTICE_MSG });
     else if (!scopes.includes('health') && !accepting && link.scopes.includes('health')) audit(req, 'pro.health.revoke', { user: me, target });
     json(res, 200, { link: athleteView(done) });
+  },
+
+  // The declaration of being of age (X1, design.md D12), asked once, when a health consent is first
+  // given: to a professional, or to the Coach. Only that it was made and when is kept.
+  'POST /api/me/adult': async (req, res) => {
+    const me = requireUser(req, res); if (!me) return;
+    const body = await readBody(req);
+    if (body.adult !== true) return json(res, 400, { error: 'adult must be true', code: 'adult' });
+    const first = !isAdult(me);
+    await declareAdult(me);
+    if (first) audit(req, 'auth.adult.declare', { user: me });
+    json(res, 200, { ok: true, adult: true });
   },
 
   // The athlete's own access record (X1): who read what of theirs and when. The athlete is always
@@ -282,7 +296,7 @@ const routes = {
     }
     ACCOUNT_FAILS.clear(acct); byAddr.undo();
     audit(req, 'pro.code.redeem', { user: me, target: userById(link.professionalId) || { id: link.professionalId }, msg: scopes.join(',') || 'none' });
-    if (scopes.includes('health')) audit(req, 'pro.health.grant', { user: me, target: userById(link.professionalId) || { id: link.professionalId }, msg: 'v' + HEALTH_NOTICE_VERSION });
+    if (scopes.includes('health')) audit(req, 'pro.health.grant', { user: me, target: userById(link.professionalId) || { id: link.professionalId }, msg: NOTICE_MSG });
     json(res, 200, { link: athleteView(link) });
   },
 

@@ -19,6 +19,7 @@ import { mergePlan } from './plan-share.js'
 import { deleteRoutine } from './routines.js'
 import { POLICIES } from './progression.js'
 import { t, tn } from './i18n.js'
+import { COACH_HEALTH_VERSION, healthConsentStands } from '../../../api/coach/core/health-fields.js'
 
 // Bumping this re-prompts everyone: it means what we share, or who we share it with, changed.
 // 2: the training line names the session notes, which the payload carries and version 1 never
@@ -73,6 +74,30 @@ export const CATEGORY_TEXT = {
   bodyweight: () => [t('Body weight'), t('Weigh-ins from the same window, and your goal weight if you set one.')],
   profile: () => [t('What you tell the Coach'), t('Your intake answers, including any limitations or injuries you describe.')],
   prefs: () => [t('A few preferences'), t('Your unit, your language and which effort scale you log.')]
+}
+
+/* ============================ health consent (X1) ============================
+   Apart from the general consent, in the same object: coach.consent.health = { agreedAt, version,
+   adult }. The payload builder (api/coach/core/payload.js) sends the catalogue's health data only
+   while it stands; a client that never writes it sends none, which is the point. */
+export { COACH_HEALTH_VERSION }
+export const hasHealthConsent = S => healthConsentStands(S?.coach?.consent)
+// The user wrote something in the profile that the catalogue calls health data (their limitations).
+export const hasLimitations = S => typeof S?.coach?.profile?.limitations === 'string' && S.coach.profile.limitations.trim() !== ''
+/** Gives the health consent (inside store.update): this version, now, with the declaration of being of age. */
+export function giveHealthConsent(s, at = new Date()) {
+  const c = coachOf(s)
+  if (!c.consent) return false
+  c.consent = { ...c.consent, health: { agreedAt: at.toISOString(), version: COACH_HEALTH_VERSION, adult: true } }
+  return true
+}
+/** Withdraws it (inside store.update): the next request already carries no health data. */
+export function withdrawHealthConsent(s) {
+  const c = s.coach
+  if (!c?.consent?.health) return false
+  const { health, ...rest } = c.consent
+  c.consent = rest
+  return true
 }
 export const hasConsent = S => !!S?.coach?.consent?.agreedAt && S.coach.consent.version === CONSENT_VERSION
 
