@@ -74,6 +74,7 @@ Tareas sueltas que no son un cambio:
 
 ### Preguntas abiertas
 
+- **Edad de consentimiento (menores)**: la LOPDGDD fija 14 años; hoy el registro no pide edad. Recomendado: limitar el servicio a mayores de 14 y no permitir el ámbito `health` a quien no declare ser mayor de edad. Pendiente de decidir (afecta a X1).
 - ¿La consola del profesional es solo online? (Recomendado: sí; la app del alumno no.)
 - Lista inicial de técnicas del catálogo (ver A1).
 - ~~¿El vínculo profesional–alumno lo crea el admin (modelo hcke), el alumno con un código
@@ -256,6 +257,7 @@ Rehabilitación autogestionada, todo en local y offline.
   `excludeFromProgression` / `entryExcluded`.
 - Límites de rango en la prescripción ("hasta 90º de abducción") como parámetro del arquetipo
   "ejecución" de A1.
+- **Revisión regulatoria previa** (producto sanitario, MDR): antes de construir A2 hay que fijar y documentar el propósito previsto (registro y seguimiento, sin diagnóstico ni prescripción por la app) y comprobar con la guía MDCG 2019-11 si alguna función lo acerca a un producto sanitario. Ver X1.
 - Ampliar el catálogo de ejercicios `rehab` (hoy 38): hombro (rotaciones, estabilización
   escapular) y tobillo (propiocepción, eversión/inversión) como primer objetivo.
 - Los datos de salud viajan en el estado del usuario; con B3 se hacen visibles al profesional
@@ -289,7 +291,7 @@ Rehabilitación autogestionada, todo en local y offline.
 - Saneado en servidor con listas blancas (idea de !79).
 - Modificar la asignación según la evolución genera una nueva versión pendiente; nunca se escribe
   en el estado del alumno.
-- Notas privadas del profesional por alumno.
+- Notas privadas del profesional por alumno. Son registros propios del profesional, con su deber de conservación (la historia clínica se conserva al menos cinco años en centros sanitarios), y chocan con el derecho de supresión del alumno: hay que decidirlo aquí.
 
 ### B4b · `pro-shared-library`
 
