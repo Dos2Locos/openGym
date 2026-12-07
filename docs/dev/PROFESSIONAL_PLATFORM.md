@@ -20,12 +20,12 @@ Estado: `pendiente` → `propuesta` (cambio creado) → `en curso` → `hecha` (
 | B2 | `server-modules-postgres`    | B   | —              | hecha     |
 | A1 | `per-set-prescription`       | A   | —              | pendiente |
 | A2 | `rehab-self-managed`         | A   | (A1 recomend.) | pendiente |
-| B3 | `professional-roles-consent` | B   | B1, B2         | pendiente |
+| B3 | `professional-roles-consent` | B   | B1, B2         | propuesta |
 | A3 | `phased-programmes`          | A   | A1, A2, #159   | pendiente |
 | B4a| `pro-templates-assignments`  | B   | B3, A1         | pendiente |
 | B4b| `pro-shared-library`         | B   | B3, A1         | pendiente |
 | B4c| `pro-progress-dashboards`    | B   | B3, A2         | pendiente |
-| X1 | `health-data-privacy`        | —   | —  (acompaña a B3) | pendiente |
+| X1 | `health-data-privacy`        | —   | —  (acompaña a B3) | propuesta |
 
 Tareas sueltas que no son un cambio:
 
@@ -76,8 +76,10 @@ Tareas sueltas que no son un cambio:
 
 - ¿La consola del profesional es solo online? (Recomendado: sí; la app del alumno no.)
 - Lista inicial de técnicas del catálogo (ver A1).
-- ¿El vínculo profesional–alumno lo crea el admin (modelo hcke), el alumno con un código
-  (modelo !79), o ambos? (Recomendado: ambos.)
+- ~~¿El vínculo profesional–alumno lo crea el admin (modelo hcke), el alumno con un código
+  (modelo !79), o ambos?~~ Resuelta en B3: **ambos**. La asignación del admin queda pendiente y
+  no da acceso hasta que el alumno la acepta y elige ámbitos; el canje de un código crea el
+  vínculo y el consentimiento en un solo paso.
 - ¿Las copias JSON tras migrar a PostgreSQL son snapshot inmutable o se sigue exportando?
   (Recomendado: snapshot inmutable + export explícito, como propone #191.)
 
@@ -133,9 +135,9 @@ Tareas sueltas que no son un cambio:
 ### Roles y consentimiento
 
 ```
- users.role:  admin (operador) | professional | athlete
+ marcas de la cuenta:  admin (operador)  y/o  professional   (independientes; todos son alumnos)
 
- professional_athletes
+ professional_links   
  +--------------+---------+------------------------------+
  | professional | athlete | scopes (los concede el alumno)|
  +--------------+---------+------------------------------+
@@ -153,9 +155,9 @@ de un profesional a datos de un alumno queda en el audit.
 
 ```
  RELACIONAL                                 DOCUMENTO (contrato del cliente)
- users (role), credentials, push_subs,      athlete_state: uid, rev, doc JSONB
+ users (admin, professional), credentials, push_subs,      athlete_state: uid, rev, doc JSONB
  invites, device_links, audit_events          + columnas de identidad/orden por
- professional_athletes (scopes, consent_at)     entidad, con payload JSON (#191)
+ professional_links (scopes, consent_at)     entidad, con payload JSON (#191)
  routine_templates, assignments                     |
  techniques (catálogo por instancia)                | proyección al escribir
  shared_exercises                                   v
@@ -261,8 +263,10 @@ Rehabilitación autogestionada, todo en local y offline.
 
 ### B3 · `professional-roles-consent`
 
-- `users.role` (`admin` / `professional` / `athlete`) y tabla `professional_athletes` con
-  ámbitos `training` / `health` y fecha de consentimiento.
+- Marca `professional` en la cuenta, independiente de `admin` (no un `users.role` de valor
+  único: una persona que aloja su instancia es admin, entrena y ejerce de profesional con una
+  sola cuenta), y vínculos profesional–alumno con ámbitos `training` / `health`, estado y fecha
+  de consentimiento.
 - Alta del vínculo: el admin asigna, o el alumno introduce un código del profesional. Cualquiera
   de los dos puede romperlo.
 - Autorización en cada ruta profesional por vínculo + ámbito; aislamiento estricto entre carteras.
