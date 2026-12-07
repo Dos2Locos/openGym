@@ -40,3 +40,40 @@ y `pro.denied` con su motivo (`not-professional`, `no-link`, `no-scope`). Del c�
 
 No cubierto: la interfaz en un navegador (los tests de vista cubren las pantallas) ni la
 instalación con `kubernetes/` o Helm.
+
+# Ensayo con compose de X1 (privacidad de datos de salud)
+
+Mismo método que el anterior, sobre las dos propuestas juntas: copia limpia del commit `05dd0c5a`,
+`docker compose up -d --build` (proyecto `opengym-x1`, puerto 8098, `PASSWORD_LOGIN=1`, la
+cuenta admin en `ADMIN_UIDS` tras reiniciar la api), proveedor del Coach `fixture`. Cuentas: adminA,
+proOne, athOne, athTwo. Cada paso contra la API real, un cliente por cuenta. Migraciones 001–003
+aplicadas al arrancar.
+
+| # | Paso | Resultado |
+|---|------|-----------|
+| 1 | Alta con contraseña sin la declaración de 14 años; con `age14: 'yes'` | 400 `age14` las dos |
+| 2 | Alta con `age14: true` | cuentas creadas |
+| 3 | `GET /api/me/pro` de una cuenta nueva | `healthNotice` con versión 1 y `adult: false` |
+| 4 | El admin da la marca a proOne y pide el vínculo con athOne | `pending`, sin ámbitos |
+| 5 | athOne acepta `training` + `health` sin aceptar el aviso | 400 `notice` |
+| 6 | …aceptando el aviso sin declarar mayoría de edad; …con una versión antigua del aviso | 400 `adult`; 400 |
+| 7 | Estado tras las negativas | el vínculo sigue `pending` |
+| 8 | athOne acepta con aviso y declaración | 200, activo, `healthStanding` verdadero, `adult` guardado |
+| 9 | proOne lee `training` de athOne dos veces | 200, 200 |
+| 10 | Ruta de lectura de salud del profesional | 404 (no existe hasta A2); nada sale por `training` |
+| 11 | athOne abre «Quién ha visto mis datos» | exactamente las 2 lecturas, la más reciente primero, con el nombre del profesional |
+| 12 | athTwo pide su registro; athOne pasa `?athlete=<athTwo>` | vacío; el parámetro se ignora |
+| 13 | athOne descarga el registro | lecturas y consentimientos solo de athOne |
+| 14 | athOne retira `health` con `scopes: [training]` | 200, un gesto, sin pedir nada más |
+| 15 | proOne vuelve a leer `training` | 200 (solo terminó `health`) |
+| 16 | athOne vuelve a conceder `health` sin aviso; con aviso y sin declaración | 400 `notice`; 200 (la declaración se hace una vez) |
+| 17 | Descarga tras todo ello | consentimientos `grant`, `revoke`, `grant` |
+| 18 | `POST /api/me/adult` sin `adult: true`; con él; otra vez | 400; 200 y `disclosure.adult` pasa a verdadero; 200 sin segundo evento |
+| 19 | Registro de actividad | `pro.health.grant` ×2, `pro.health.revoke`, `pro.access.export` ×2, `auth.adult.declare` ×1 y `auth.register.denied` con `age-declaration-missing` |
+
+**Lo que este ensayo no prueba.** La lectura de `health` por el profesional no existe todavía (la
+trae A2), así que «la lectura siguiente da 403» se comprueba en los tests de `api/test`
+(`session-health-authorize`, `professional-repo`), no aquí. Tampoco que el Coach deje de enviar
+limitaciones sin el consentimiento de salud: eso lo comprueban `coach-health.test.js` y
+`payload-bounds.test.js` sobre el payload, no una petición real a un proveedor. Quedan fuera la
+interfaz en un navegador (los tests de vista) y la instalación con `kubernetes/` o Helm.
