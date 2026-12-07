@@ -131,10 +131,10 @@ test('OpenAI: bearer auth, json_schema response format, max_completion_tokens; "
   assert.match(rec.history.at(-1).reading, /not trained/);
 });
 
-test('Gemini: x-goog-api-key header, generateContent, JSON mime type', async () => {
+test('Gemini: x-goog-api-key header, streamGenerateContent, JSON mime type', async () => {
   answerWith = REVIEW_NOCHANGE;
   await runReview('gemini', 'AIza-test-789', 'u-gemini');
-  const job = seen.find(s => /:generateContent$/.test(s.url));
+  const job = seen.find(s => /:streamGenerateContent\?alt=sse$/.test(s.url));
   assert.ok(job);
   assert.equal(job.headers['x-goog-api-key'], 'AIza-test-789');
   assert.ok(!job.url.includes('key='), 'never ?key=');

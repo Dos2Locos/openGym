@@ -688,7 +688,7 @@ export function build(S, opts = {}) {
     const share = shareOf(S);
     if (share.records) { const r = recordsOf(S, now); if (r.length) p.records = r; }
     if (share.measurements) { const m = measurementsOf(S, now); if (m.length) p.measurements = m; }
-    if (share.health) { const h = healthOf(S, now, opts.vitals); if (h) p.health = h; }
+    if (share.health && healthOk) { const h = healthOf(S, now, opts.vitals); if (h) p.health = h; }
     const rot = rotationOf(S);
     if (rot) p.rotation = rot;
   }

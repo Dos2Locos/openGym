@@ -916,13 +916,13 @@ describe('muscle_balance', () => {
     }
   })
 
-  test('zero-workout state still returns all 18 muscles as neglected (not empty)', () => {
+  test('zero-workout state still returns every muscle as neglected (not empty)', () => {
     S.workouts = []
     const r = call('muscle_balance', { period: 'all' })
     expect(r.workouts_in_period).toBe(0)
     expect(r.worked).toEqual([])
     expect(r.neglected.length).toBe(r.muscle_order_head_to_toe.length)
-    expect(r.neglected.length).toBe(18)
+    expect(r.neglected.length).toBe(21)
   })
 })
 
