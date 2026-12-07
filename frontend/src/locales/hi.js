@@ -2643,4 +2643,11 @@ export default {
   'Asked an athlete to link with a professional': 'एक एथलीट से पेशेवर के साथ जुड़ने का अनुरोध किया',
   'Withdrew a pending request to link with a professional': 'पेशेवर से जुड़ने का लंबित अनुरोध वापस लिया',
   'It also removes their professional links ({0}) and codes ({1}).': 'इससे उनके पेशेवर लिंक ({0}) और कोड ({1}) भी हट जाएँगे।',
+  'Accepted a link with a professional': 'पेशेवर के साथ जुड़ाव स्वीकार किया',
+  'Changed what a professional can see': 'बदला कि पेशेवर क्या देख सकता है',
+  'Declined a link with a professional': 'पेशेवर के साथ जुड़ाव अस्वीकार किया',
+  'Ended a link with a professional': 'पेशेवर के साथ जुड़ाव समाप्त किया',
+  'Blocked a professional from reaching an athlete’s data': 'एक पेशेवर को एथलीट के डेटा तक पहुँचने से रोका',
+  'the account is not a professional': 'खाता पेशेवर का नहीं है',
+  'that link is not theirs, or does not exist': 'वह जुड़ाव उनका नहीं है, या मौजूद नहीं है',
 }

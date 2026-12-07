@@ -2646,4 +2646,11 @@ export default {
   'Asked an athlete to link with a professional': 'Megkért egy sportolót, hogy kapcsolódjon egy szakemberhez',
   'Withdrew a pending request to link with a professional': 'Visszavont egy függőben lévő kapcsolatkérést egy szakemberrel',
   'It also removes their professional links ({0}) and codes ({1}).': 'Eltávolítja a szakemberekkel való kapcsolataikat ({0}) és a kódjaikat ({1}) is.',
+  'Accepted a link with a professional': 'Elfogadott egy kapcsolatot egy szakemberrel',
+  'Changed what a professional can see': 'Módosította, mit láthat egy szakember',
+  'Declined a link with a professional': 'Elutasított egy kapcsolatot egy szakemberrel',
+  'Ended a link with a professional': 'Megszüntetett egy kapcsolatot egy szakemberrel',
+  'Blocked a professional from reaching an athlete’s data': 'Megakadályozta, hogy egy szakember hozzáférjen egy sportoló adataihoz',
+  'the account is not a professional': 'a fiók nem szakemberé',
+  'that link is not theirs, or does not exist': 'az a kapcsolat nem az övék, vagy nem létezik',
 }

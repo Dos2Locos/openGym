@@ -2643,4 +2643,11 @@ export default {
   'Asked an athlete to link with a professional': 'Bir sporcudan bir uzmanla bağlanmasını istedi',
   'Withdrew a pending request to link with a professional': 'Bir uzmanla bekleyen bağlantı isteğini geri çekti',
   'It also removes their professional links ({0}) and codes ({1}).': 'Ayrıca uzmanlarla bağlantılarını ({0}) ve kodlarını ({1}) da kaldırır.',
+  'Accepted a link with a professional': 'Bir uzmanla bağlantıyı kabul etti',
+  'Changed what a professional can see': 'Bir uzmanın görebileceklerini değiştirdi',
+  'Declined a link with a professional': 'Bir uzmanla bağlantıyı reddetti',
+  'Ended a link with a professional': 'Bir uzmanla bağlantıyı sonlandırdı',
+  'Blocked a professional from reaching an athlete’s data': 'Bir uzmanın bir sporcunun verilerine ulaşmasını engelledi',
+  'the account is not a professional': 'hesap bir uzmana ait değil',
+  'that link is not theirs, or does not exist': 'bu bağlantı onlara ait değil ya da yok',
 }

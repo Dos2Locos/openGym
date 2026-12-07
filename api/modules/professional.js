@@ -9,9 +9,9 @@
 // record are rows of their own (db/professional.js) read straight from the database.
 import { db, saveDb, database } from '../storage.js';
 import { isProfessional } from '../accounts.js';
-import { createProfessionalStore } from '../db/professional.js';
+import { createProfessionalStore, SCOPES } from '../db/professional.js';
 import { json, readBody, text } from '../http.js';
-import { requireAdmin } from '../session.js';
+import { requireAdmin, readSession } from '../session.js';
 import { audit } from './audit.js';
 
 let store = null;
@@ -31,6 +31,39 @@ function linkView(l) {
     createdAt: l.createdAt, consentedAt: l.consentedAt
   };
 }
+
+const DENIED = { error: 'forbidden' };
+const ENDED_VISIBLE_MS = 30 * 86400000;   // how long an athlete is shown a link the other side ended
+
+/** The signed-in account, or a 401. */
+function requireUser(req, res) {
+  const user = readSession(req);
+  if (!user) { json(res, 401, { error: 'not signed in' }); return null; }
+  return user;
+}
+/**
+ * A signed-in professional, or the refusal. Every /api/pro route starts here, so retiring the mark
+ * takes effect on the next request. The refusal is the same 403 whatever the reason, and is logged.
+ */
+function requireProfessional(req, res) {
+  const user = requireUser(req, res); if (!user) return null;
+  if (!isProfessional(user)) { audit(req, 'pro.denied', { ok: false, user, msg: 'not-professional' }); json(res, 403, DENIED); return null; }
+  return user;
+}
+const deny = (req, res, user, why) => { audit(req, 'pro.denied', { ok: false, user, msg: why }); json(res, 403, DENIED); };
+
+/** The scopes of a request body: an array of known names, or null when it is anything else. */
+function parseScopes(v) {
+  if (!Array.isArray(v) || !v.every(x => SCOPES.includes(x))) return null;
+  return [...new Set(v)];
+}
+
+/** A link as its athlete sees it. */
+const athleteView = l => ({
+  id: l.id, status: l.status, scopes: l.scopes, requestedBy: l.requestedBy,
+  createdAt: l.createdAt, consentedAt: l.consentedAt,
+  professional: { id: l.professionalId, name: nameOf(l.professionalId) }
+});
 
 const routes = {
   /* ---------- admin: the mark ---------- */
@@ -83,6 +116,71 @@ const routes = {
     const gone = await professionalStore().withdrawPending(link.id);
     if (!gone) return json(res, 403, { error: 'forbidden' });     // it was accepted a moment ago
     audit(req, 'admin.pro.link.withdraw', { user: admin, target: userById(link.athleteId) || { id: link.athleteId }, msg: nameOf(link.professionalId) });
+    json(res, 200, { ok: true });
+  },
+  /* ---------- the athlete: their links, and the only place a scope is granted ---------- */
+  'GET /api/me/pro': async (req, res) => {
+    const me = requireUser(req, res); if (!me) return;
+    const mine = await professionalStore().forAthlete(me.id, { revoked: true });
+    const now = Date.now();
+    json(res, 200, {
+      links: mine.filter(l => l.status !== 'revoked').map(athleteView),
+      // What the other side ended (a professional breaking a link, or taking back a request), so
+      // the athlete is told rather than left wondering; what they ended themselves is not repeated.
+      ended: mine.filter(l => l.status === 'revoked' && l.revokedBy !== me.id && now - new Date(l.revokedAt) < ENDED_VISIBLE_MS).map(athleteView)
+    });
+  },
+
+  // A pending request becomes active here, with the scopes the athlete picks (none unless they do);
+  // an active link has its scopes replaced. Nobody else can: not the professional, not an admin.
+  'PATCH /api/me/pro/links/{id}': async (req, res) => {
+    const me = requireUser(req, res); if (!me) return;
+    const body = await readBody(req);
+    const scopes = parseScopes(body.scopes);
+    if (!scopes) return json(res, 400, { error: `scopes must be a list of: ${SCOPES.join(', ')}` });
+    const pro = professionalStore();
+    const link = await pro.getLink(req.params.id);
+    if (!link || link.athleteId !== me.id) return json(res, 403, DENIED);
+    if (link.status === 'revoked') return json(res, 404, { error: 'no such link' });
+    const accepting = link.status === 'pending';
+    const done = accepting ? await pro.accept(link.id, me.id, scopes) : await pro.setScopes(link.id, me.id, scopes);
+    if (!done) return json(res, 409, { error: 'the link changed, reload and try again' });
+    audit(req, accepting ? 'pro.link.accept' : 'pro.link.scopes', { user: me, target: userById(link.professionalId) || { id: link.professionalId }, msg: scopes.join(',') || 'none' });
+    json(res, 200, { link: athleteView(done) });
+  },
+
+  // Declines a request or breaks a live link; either way it ends as `revoked` and is never reopened.
+  'DELETE /api/me/pro/links/{id}': async (req, res) => {
+    const me = requireUser(req, res); if (!me) return;
+    const pro = professionalStore();
+    const link = await pro.getLink(req.params.id);
+    if (!link || link.athleteId !== me.id) return json(res, 403, DENIED);
+    if (link.status === 'revoked') return json(res, 404, { error: 'no such link' });
+    const done = await pro.revoke(link.id, me.id);
+    if (!done) return json(res, 404, { error: 'no such link' });
+    audit(req, link.status === 'pending' ? 'pro.link.decline' : 'pro.link.revoke', { user: me, target: userById(link.professionalId) || { id: link.professionalId } });
+    json(res, 200, { ok: true });
+  },
+
+  /* ---------- the professional: their own portfolio, nothing of anyone else's ---------- */
+  // Names, scopes and since when. No training or health data, so it does not count as an access.
+  'GET /api/pro/athletes': async (req, res) => {
+    const me = requireProfessional(req, res); if (!me) return;
+    const links = (await professionalStore().forProfessional(me.id)).filter(l => l.status === 'active');
+    json(res, 200, { athletes: links.map(l => ({ linkId: l.id, athlete: { id: l.athleteId, name: nameOf(l.athleteId) }, scopes: l.scopes, since: l.consentedAt })) });
+  },
+
+  // Breaks a link of one's own, or takes back a request still waiting for the athlete. A link of
+  // someone else's and one that does not exist get the same answer.
+  'DELETE /api/pro/links/{id}': async (req, res) => {
+    const me = requireProfessional(req, res); if (!me) return;
+    const pro = professionalStore();
+    const link = await pro.getLink(req.params.id);
+    if (!link || link.professionalId !== me.id) return deny(req, res, me, 'no-link');
+    if (link.status === 'revoked') return json(res, 404, { error: 'no such link' });
+    const done = link.status === 'pending' ? await pro.withdrawPending(link.id) : await pro.revoke(link.id, me.id);
+    if (!done) return json(res, 404, { error: 'no such link' });
+    audit(req, 'pro.link.revoke', { user: me, target: userById(link.athleteId) || { id: link.athleteId }, msg: link.status === 'pending' ? 'pending' : '' });
     json(res, 200, { ok: true });
   }
 };

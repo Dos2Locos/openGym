@@ -2643,4 +2643,11 @@ export default {
   'Asked an athlete to link with a professional': 'Ha chiesto a un atleta di collegarsi a un professionista',
   'Withdrew a pending request to link with a professional': 'Ha ritirato una richiesta di collegamento in sospeso con un professionista',
   'It also removes their professional links ({0}) and codes ({1}).': 'Rimuove anche i loro collegamenti con i professionisti ({0}) e i loro codici ({1}).',
+  'Accepted a link with a professional': 'Ha accettato un collegamento con un professionista',
+  'Changed what a professional can see': 'Ha cambiato ciò che un professionista può vedere',
+  'Declined a link with a professional': 'Ha rifiutato un collegamento con un professionista',
+  'Ended a link with a professional': 'Ha terminato un collegamento con un professionista',
+  'Blocked a professional from reaching an athlete’s data': 'Ha bloccato un professionista che tentava di accedere ai dati di un atleta',
+  'the account is not a professional': 'l’account non è di un professionista',
+  'that link is not theirs, or does not exist': 'quel collegamento non è loro o non esiste',
 }

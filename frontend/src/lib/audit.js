@@ -65,6 +65,11 @@ const LABELS = {
   'admin.professional.revoke': () => t('Took the professional mark from an account'),
   'admin.pro.link.assign': () => t('Asked an athlete to link with a professional'),
   'admin.pro.link.withdraw': () => t('Withdrew a pending request to link with a professional'),
+  'pro.link.accept': () => t('Accepted a link with a professional'),
+  'pro.link.scopes': () => t('Changed what a professional can see'),
+  'pro.link.decline': () => t('Declined a link with a professional'),
+  'pro.link.revoke': () => t('Ended a link with a professional'),
+  'pro.denied': () => t('Blocked a professional from reaching an athlete’s data'),
   'admin.audit.clear': () => t('Cleared the activity log'),
   // The server's own moves (api/db/legacy-import.js): its data brought over from the JSON files of
   // an instance from before PostgreSQL, and a start that LEGACY_IMPORT=ignore let past a refusal.
@@ -112,6 +117,8 @@ const REASONS = {
   'step-up-failed': () => t('the passkey confirming the change was rejected'),
   'reset-invalid': () => t('wrong or expired reset code'),
   'link-invalid': () => t('wrong, used or expired device code'),
+  'not-professional': () => t('the account is not a professional'),
+  'no-link': () => t('that link is not theirs, or does not exist'),
   'passkey-limit': () => t('the profile already has as many passkeys as it can hold'),
   // What an `auth.throttled` pause was for.
   'password': () => t('wrong passwords or reset codes'),

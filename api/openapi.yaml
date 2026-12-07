@@ -150,6 +150,12 @@ tags:
       Equipment types the instance adds to the catalogue (`x-` ids, kept in
       `DATA_DIR/equipment.json`), the extra kit catalogue exercises need, and the types
       users propose for an admin to approve.
+  - name: professional
+    description: >-
+      Professionals (coaches, physios): the links between a professional and the athletes who
+      let them read their training, chosen and revocable by the athlete alone. The
+      professional mark is given by an admin (see the admin routes) and is independent of
+      `admin`. Every `/api/pro` route re-checks it on each request.
   - name: admin
     description: Admin dashboard. Requires an admin session (`ADMIN_UIDS` or `admin:true`)
   - name: media
@@ -2271,6 +2277,139 @@ paths:
               schema: { $ref: '#/components/schemas/Error' }
               example: { error: "no such user" }
 
+  /api/me/pro:
+    get:
+      tags: [professional]
+      operationId: meProLinks
+      summary: My links with professionals
+      description: |
+        The signed-in account's links as an athlete: requests waiting for an answer and active
+        links with the scopes they grant. `ended` lists links the other side ended in the last
+        30 days, so the athlete is told; what they ended themselves is not repeated.
+      responses:
+        '200':
+          description: The links.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  links: { type: array, items: { $ref: '#/components/schemas/ProLinkAthlete' } }
+                  ended: { type: array, items: { $ref: '#/components/schemas/ProLinkAthlete' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/me/pro/links/{id}:
+    patch:
+      tags: [professional]
+      operationId: meProLinkScopes
+      summary: Accept a request or change what a professional can see
+      description: |
+        The only place a scope is granted, and only the athlete can call it. On a `pending`
+        request it accepts it, with exactly the scopes sent (an empty list accepts and shares
+        nothing); on an `active` link it replaces the scopes (removing one never breaks the
+        link). A professional or an admin calling it gets 403. Audited (`pro.link.accept`,
+        `pro.link.scopes`).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [scopes]
+              properties:
+                scopes: { type: array, items: { type: string, enum: [training, health] } }
+      responses:
+        '200':
+          description: The link as it is now.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link: { $ref: '#/components/schemas/ProLinkAthlete' }
+        '400': { description: "`scopes` is not a list of known scopes.", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "Not this account's link, or no such link (the same answer for both).", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: The link was already ended., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '409': { description: The link changed while the request was in flight., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    delete:
+      tags: [professional]
+      operationId: meProLinkEnd
+      summary: Decline a request or break a link
+      description: |
+        Ends the link for good (`revoked`); a new one starts with no scopes. Access stops on the
+        next request. Audited (`pro.link.decline` for a request, `pro.link.revoke` for a live link).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Ended.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: "Not this account's link, or no such link (the same answer for both).", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: The link was already ended., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/pro/athletes:
+    get:
+      tags: [professional]
+      operationId: proAthletes
+      summary: My athletes
+      description: |
+        The professional's portfolio: athletes with an active link, with the scopes each granted
+        and since when. Names and scopes only, no training or health data, so it is not an
+        access. Another professional's athletes are never in it. 403 unless the account carries
+        the professional mark.
+      responses:
+        '200':
+          description: The portfolio.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  athletes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        linkId: { type: string }
+                        athlete: { type: object, properties: { id: { type: string }, name: { type: string } } }
+                        scopes: { type: array, items: { type: string, enum: [training, health] } }
+                        since: { type: string, description: When the athlete consented. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Not a professional., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/pro/links/{id}:
+    delete:
+      tags: [professional]
+      operationId: proLinkEnd
+      summary: Break a link, or take back a request
+      description: |
+        Breaks one of the professional's own active links, or withdraws a request still waiting
+        for the athlete. Access stops on the next request. A link that belongs to someone else
+        and one that does not exist get the same 403. Audited (`pro.link.revoke`).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Ended.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Not a professional, or not this professional's link (the same answer, logged as `pro.denied`)., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: The link was already ended., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
   /api/admin/users/{id}/professional:
     put:
       tags: [admin]
@@ -3962,6 +4101,18 @@ components:
             auth: { type: string }
 
     # ------------------------------------------------------------------ admin
+    ProLinkAthlete:
+      type: object
+      description: A professional link as its athlete sees it.
+      properties:
+        id: { type: string }
+        status: { type: string, enum: [pending, active, revoked] }
+        scopes: { type: array, items: { type: string, enum: [training, health] } }
+        requestedBy: { type: string, enum: [admin, athlete] }
+        createdAt: { type: string }
+        consentedAt: { oneOf: [{ type: string }, { type: 'null' }] }
+        professional: { type: object, properties: { id: { type: string }, name: { type: string } } }
+
     ProLinkAdmin:
       type: object
       description: A professional link as an admin sees it. No training data, ever.

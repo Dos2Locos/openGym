@@ -84,7 +84,7 @@ export function createServer(routes) {
       const pna = String(req.headers['access-control-request-private-network'] || '').toLowerCase() === 'true'
         && APP_ORIGINS.has(origin);
       res.writeHead(204, {
-        'Access-Control-Allow-Methods': 'GET,POST,PUT,DELETE,OPTIONS',
+        'Access-Control-Allow-Methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
         // The CF-Access-* pair: a phone's Cloudflare Access service token (frontend lib/cf-access.js),
         // for an Access application that passes OPTIONS through to the origin.
         'Access-Control-Allow-Headers': 'Content-Type, Authorization, CF-Access-Client-Id, CF-Access-Client-Secret',

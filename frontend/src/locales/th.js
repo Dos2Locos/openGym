@@ -2654,4 +2654,11 @@ export default {
   'Asked an athlete to link with a professional': 'ขอให้ผู้ฝึกเชื่อมโยงกับผู้เชี่ยวชาญ',
   'Withdrew a pending request to link with a professional': 'ยกเลิกคำขอเชื่อมโยงกับผู้เชี่ยวชาญที่รออยู่',
   'It also removes their professional links ({0}) and codes ({1}).': 'จะลบการเชื่อมโยงกับผู้เชี่ยวชาญ ({0}) และรหัส ({1}) ของพวกเขาด้วย',
+  'Accepted a link with a professional': 'ยอมรับการเชื่อมโยงกับผู้เชี่ยวชาญ',
+  'Changed what a professional can see': 'เปลี่ยนสิ่งที่ผู้เชี่ยวชาญมองเห็นได้',
+  'Declined a link with a professional': 'ปฏิเสธการเชื่อมโยงกับผู้เชี่ยวชาญ',
+  'Ended a link with a professional': 'สิ้นสุดการเชื่อมโยงกับผู้เชี่ยวชาญ',
+  'Blocked a professional from reaching an athlete’s data': 'ปิดกั้นผู้เชี่ยวชาญที่พยายามเข้าถึงข้อมูลของผู้ฝึก',
+  'the account is not a professional': 'บัญชีนี้ไม่ใช่ของผู้เชี่ยวชาญ',
+  'that link is not theirs, or does not exist': 'การเชื่อมโยงนั้นไม่ใช่ของพวกเขา หรือไม่มีอยู่',
 }

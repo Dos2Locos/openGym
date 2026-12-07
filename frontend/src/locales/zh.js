@@ -2643,4 +2643,11 @@ export default {
   'Asked an athlete to link with a professional': '请学员与专业人员建立关联',
   'Withdrew a pending request to link with a professional': '撤回与专业人员的待处理关联请求',
   'It also removes their professional links ({0}) and codes ({1}).': '同时会移除他们与专业人员的关联（{0}）和代码（{1}）。',
+  'Accepted a link with a professional': '接受与专业人员的关联',
+  'Changed what a professional can see': '更改专业人员可查看的内容',
+  'Declined a link with a professional': '拒绝与专业人员的关联',
+  'Ended a link with a professional': '结束与专业人员的关联',
+  'Blocked a professional from reaching an athlete’s data': '已阻止专业人员访问学员的数据',
+  'the account is not a professional': '此账号不是专业人员',
+  'that link is not theirs, or does not exist': '该关联不属于他们，或不存在',
 }

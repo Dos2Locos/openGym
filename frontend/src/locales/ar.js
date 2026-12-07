@@ -2698,4 +2698,11 @@ export default {
   'Asked an athlete to link with a professional': 'طلب من رياضي الارتباط بمهنيّ',
   'Withdrew a pending request to link with a professional': 'سحب طلب ارتباط معلّق بمهنيّ',
   'It also removes their professional links ({0}) and codes ({1}).': 'كما يزيل روابطهم المهنية ({0}) ورموزهم ({1}).',
+  'Accepted a link with a professional': 'قبل الارتباط بمهنيّ',
+  'Changed what a professional can see': 'غيّر ما يمكن لمهنيّ رؤيته',
+  'Declined a link with a professional': 'رفض الارتباط بمهنيّ',
+  'Ended a link with a professional': 'أنهى الارتباط بمهنيّ',
+  'Blocked a professional from reaching an athlete’s data': 'منع مهنيًّا من الوصول إلى بيانات رياضي',
+  'the account is not a professional': 'الحساب ليس حساب مهنيّ',
+  'that link is not theirs, or does not exist': 'هذا الارتباط ليس لهم أو غير موجود',
 }

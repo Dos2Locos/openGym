@@ -2636,4 +2636,11 @@ export default {
   'Asked an athlete to link with a professional': '請學員與專業人員建立連結',
   'Withdrew a pending request to link with a professional': '撤回與專業人員的待處理連結請求',
   'It also removes their professional links ({0}) and codes ({1}).': '同時會移除他們與專業人員的連結（{0}）與代碼（{1}）。',
+  'Accepted a link with a professional': '接受與專業人員的連結',
+  'Changed what a professional can see': '變更專業人員可查看的內容',
+  'Declined a link with a professional': '拒絕與專業人員的連結',
+  'Ended a link with a professional': '結束與專業人員的連結',
+  'Blocked a professional from reaching an athlete’s data': '已阻擋專業人員存取學員的資料',
+  'the account is not a professional': '此帳號不是專業人員',
+  'that link is not theirs, or does not exist': '該連結不屬於他們，或不存在',
 }

@@ -2722,4 +2722,11 @@ export default {
   'Asked an athlete to link with a professional': 'একজন অ্যাথলিটকে একজন পেশাদারের সঙ্গে যুক্ত হতে অনুরোধ করেছে',
   'Withdrew a pending request to link with a professional': 'একজন পেশাদারের সঙ্গে যুক্ত হওয়ার অপেক্ষমাণ অনুরোধ প্রত্যাহার করেছে',
   'It also removes their professional links ({0}) and codes ({1}).': 'এটি তাদের পেশাদার সংযোগ ({0}) ও কোডও মুছে দেবে ({1})।',
+  'Accepted a link with a professional': 'একজন পেশাদারের সঙ্গে সংযোগ গ্রহণ করেছে',
+  'Changed what a professional can see': 'একজন পেশাদার কী দেখতে পারেন তা বদলেছে',
+  'Declined a link with a professional': 'একজন পেশাদারের সঙ্গে সংযোগ প্রত্যাখ্যান করেছে',
+  'Ended a link with a professional': 'একজন পেশাদারের সঙ্গে সংযোগ শেষ করেছে',
+  'Blocked a professional from reaching an athlete’s data': 'একজন পেশাদারকে অ্যাথলিটের ডেটা পাওয়া থেকে আটকেছে',
+  'the account is not a professional': 'অ্যাকাউন্টটি পেশাদার নয়',
+  'that link is not theirs, or does not exist': 'সংযোগটি তাদের নয়, অথবা নেই',
 }

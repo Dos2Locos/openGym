@@ -2647,4 +2647,11 @@ export default {
   'Asked an athlete to link with a professional': 'Попросил(а) подопечного связаться со специалистом',
   'Withdrew a pending request to link with a professional': 'Отозвал(а) ожидающий запрос на связь со специалистом',
   'It also removes their professional links ({0}) and codes ({1}).': 'Также удаляются их связи со специалистами ({0}) и коды ({1}).',
+  'Accepted a link with a professional': 'Принял(а) связь со специалистом',
+  'Changed what a professional can see': 'Изменил(а), что видит специалист',
+  'Declined a link with a professional': 'Отклонил(а) связь со специалистом',
+  'Ended a link with a professional': 'Разорвал(а) связь со специалистом',
+  'Blocked a professional from reaching an athlete’s data': 'Заблокировал(а) специалиста, пытавшегося получить данные подопечного',
+  'the account is not a professional': 'аккаунт не принадлежит специалисту',
+  'that link is not theirs, or does not exist': 'эта связь им не принадлежит или не существует',
 }

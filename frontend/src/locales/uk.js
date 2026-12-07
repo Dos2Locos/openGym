@@ -2640,4 +2640,11 @@ export default {
   'Asked an athlete to link with a professional': 'Попросив(ла) підопічного зв’язатися зі фахівцем',
   'Withdrew a pending request to link with a professional': 'Відкликав(ла) запит на зв’язок зі фахівцем, що очікував',
   'It also removes their professional links ({0}) and codes ({1}).': 'Також видаляє їхні зв’язки зі фахівцями ({0}) і коди ({1}).',
+  'Accepted a link with a professional': 'Прийняв(ла) зв’язок зі фахівцем',
+  'Changed what a professional can see': 'Змінив(ла), що може бачити фахівець',
+  'Declined a link with a professional': 'Відхилив(ла) зв’язок зі фахівцем',
+  'Ended a link with a professional': 'Розірвав(ла) зв’язок зі фахівцем',
+  'Blocked a professional from reaching an athlete’s data': 'Заблокував(ла) фахівця, який намагався дістатися до даних підопічного',
+  'the account is not a professional': 'акаунт не належить фахівцю',
+  'that link is not theirs, or does not exist': 'цей зв’язок не їхній або не існує',
 }

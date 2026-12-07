@@ -2643,4 +2643,11 @@ export default {
   'Asked an athlete to link with a professional': '운동하는 사람에게 전문가와의 연결을 요청함',
   'Withdrew a pending request to link with a professional': '전문가와의 대기 중인 연결 요청을 철회함',
   'It also removes their professional links ({0}) and codes ({1}).': '전문가 연결({0}개)과 코드({1}개)도 함께 삭제됩니다.',
+  'Accepted a link with a professional': '전문가와의 연결을 수락함',
+  'Changed what a professional can see': '전문가가 볼 수 있는 항목을 변경함',
+  'Declined a link with a professional': '전문가와의 연결을 거절함',
+  'Ended a link with a professional': '전문가와의 연결을 종료함',
+  'Blocked a professional from reaching an athlete’s data': '전문가가 운동하는 사람의 데이터에 접근하는 것을 차단함',
+  'the account is not a professional': '전문가 계정이 아닙니다',
+  'that link is not theirs, or does not exist': '해당 연결이 본인 것이 아니거나 존재하지 않습니다',
 }
