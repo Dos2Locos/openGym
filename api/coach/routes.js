@@ -54,6 +54,9 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin }) {
       json(res, 200, {
         provider: cfg.provider,
         providerLabel: cfgStore.providerMeta(cfg).label,
+        // Where the admin declared the provider treats the data ('eee', or null when they did not):
+        // a declaration, not something the app can find out (X1, design.md D9).
+        region: cfgStore.regionFor(cfg),
         categories: DATA_CATEGORIES,
         version: 1
       });
@@ -168,6 +171,7 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin }) {
         // Extra static headers this endpoint is called with (compatible endpoints only).
         // Values, not just names: the admin wrote them and needs to see them to edit them.
         // Plaintext next to baseUrl — routing aids, not credentials (the key stays encrypted).
+        region: cfgStore.regionFor(cfg),
         headers: cfgStore.providerMeta(cfg).http ? (cfgStore.optionsFor(cfg).headers || null) : null,
         knownModels: check.models || null,
         caps: cfg.caps,
@@ -239,6 +243,14 @@ export function coachRoutes({ json, readBody, readSession, requireAdmin }) {
         // Build on the patch, not on current: a body carrying baseUrl AND headers must keep both.
         const next = { ...((patch.providerOptions && patch.providerOptions[target]) || current.providerOptions[target] || {}) };
         if (h.value) next.headers = h.value; else delete next.headers;
+        patch.providerOptions = { ...current.providerOptions, ...(patch.providerOptions || {}), [target]: next };
+      }
+      if (body.region !== undefined) {
+        // Declared by the admin, per provider: 'eee' or nothing. Anything else is refused rather
+        // than guessed at, because the notice shows it to people as a fact about their data.
+        if (body.region !== null && body.region !== '' && !cfgStore.REGIONS.includes(body.region)) return json(res, 400, { error: `region must be one of: ${cfgStore.REGIONS.join(', ')}, or empty` });
+        const next = { ...(((patch.providerOptions || current.providerOptions)[target]) || {}) };
+        if (body.region) next.region = body.region; else delete next.region;
         patch.providerOptions = { ...current.providerOptions, ...(patch.providerOptions || {}), [target]: next };
       }
       if (body.community !== undefined) patch.community = !!body.community;

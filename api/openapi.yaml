@@ -3289,6 +3289,7 @@ paths:
                 properties:
                   provider: { type: string, description: "Provider id, e.g. `anthropic`." }
                   providerLabel: { type: string }
+                  region: { oneOf: [{ type: string, enum: [eee] }, { type: 'null' }], description: "Where the instance's admin declared the provider treats the data: `eee` (European Economic Area), or null when nothing was declared. A declaration, not something the app can verify." }
                   categories:
                     type: array
                     items: { type: string, enum: [plan, training, bodyweight, profile, prefs] }
@@ -3618,6 +3619,7 @@ paths:
                   description: |
                     Only for a provider with a configurable endpoint; validated before it is stored.
                     Empty means "back to the default", so it is refused for a provider that has none.
+                region: { type: string, enum: [eee, ''], description: "Declares where this provider treats the data (`eee`), or clears the declaration (empty). Kept per provider; shown in the Coach's consent notice. Anything else is 400." }
                 community: { type: boolean, description: Offer the cohort comparison on this instance. }
                 caps:
                   type: object

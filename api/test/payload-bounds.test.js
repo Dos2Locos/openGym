@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { tempData, sampleState, daysAgo } from './helpers.mjs';
+import { tempData, sampleState, daysAgo, withHealthConsent } from './helpers.mjs';
 
 tempData();
 const payload = await import('../coach/core/payload.js');
@@ -40,13 +40,13 @@ function assertBounded(cp) {
 }
 
 test('an intake posted with megabytes of text is cut to what the intake screen allows', () => {
-  const p = payload.build(sampleState(), { handle: 'h'.repeat(16), kind: 'create', intake: hugeProfile() });
+  const p = payload.build(withHealthConsent(sampleState()), { handle: 'h'.repeat(16), kind: 'create', intake: hugeProfile() });
   assertBounded(p.coachProfile);
   assert.ok(JSON.stringify(p).length < 100_000, 'the whole payload stays small');
 });
 
 test('a profile synced into the state is cut the same way, for a review and a debrief too', () => {
-  const S = sampleState();
+  const S = withHealthConsent(sampleState());
   S.coach.profile = hugeProfile();
   for (const kind of ['create', 'review', 'debrief']) {
     const p = payload.build(S, { handle: 'h'.repeat(16), kind });
@@ -83,7 +83,7 @@ test('a real intake passes through unchanged', () => {
     goal: 'muscle', experience: 'returning', daysPerWeek: 4, preferredDays: [1, 2, 4, 5], sessionMin: 75,
     equipment: ['dumbbell', 'barbell'], limitations: 'Left shoulder clicks overhead.', likes: 'deadlifts', dislikes: 'lunges', notes: 'Arms by spring.'
   };
-  const p = payload.build(sampleState(), { handle: 'h'.repeat(16), kind: 'create', intake });
+  const p = payload.build(withHealthConsent(sampleState()), { handle: 'h'.repeat(16), kind: 'create', intake });
   assert.deepEqual(p.coachProfile, intake);
 });
 

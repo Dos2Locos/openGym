@@ -205,3 +205,9 @@ export function withAge14(route, body) {
   if (!/^\/api\/register\/(options|password)$/.test(route) || !body || typeof body !== 'object' || 'age14' in body) return body;
   return { ...body, age14: true };
 }
+
+/** `S` with the Coach's health consent given (X1): what a payload needs to carry health data. */
+export function withHealthConsent(S, over = {}) {
+  S.coach = { ...S.coach, consent: { ...S.coach?.consent, health: { agreedAt: new Date().toISOString(), version: 1, adult: true, ...over } } };
+  return S;
+}

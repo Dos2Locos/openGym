@@ -16,6 +16,26 @@ export const HEALTH_FIELDS = Object.freeze([
   Object.freeze({ path: 'dayNotes.*.tag', value: 'injured', name: 'A day marked as injured', origin: 'user' })
 ]);
 
+/**
+ * The version of the Coach's health notice (X1, design.md D2). The consent is
+ * `coach.consent.health = { agreedAt, version, adult }`, next to the general consent and apart
+ * from it; raising this number makes every earlier acceptance stop counting until the user accepts
+ * the new text.
+ */
+export const COACH_HEALTH_VERSION = 1;
+
+/**
+ * Whether the user's health consent for the Coach stands: given, of the current version, and with
+ * the declaration of being of age (D12). `adult` is what a server knows about the account (true or
+ * false); a phone with no account passes nothing and the declaration travels in the consent itself.
+ * Anything missing, malformed or older is a no: the failure is always towards not sending.
+ */
+export function healthConsentStands(consent, adult) {
+  const h = isObj(consent) ? consent.health : null;
+  if (!isObj(h) || !h.agreedAt || h.version !== COACH_HEALTH_VERSION) return false;
+  return (adult === undefined ? h.adult : adult) === true;
+}
+
 const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
 const segments = path => (typeof path === 'string' && path ? path.split('.') : []);
 
