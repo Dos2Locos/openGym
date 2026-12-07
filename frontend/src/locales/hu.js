@@ -2653,4 +2653,10 @@ export default {
   'Blocked a professional from reaching an athlete’s data': 'Megakadályozta, hogy egy szakember hozzáférjen egy sportoló adataihoz',
   'the account is not a professional': 'a fiók nem szakemberé',
   'that link is not theirs, or does not exist': 'az a kapcsolat nem az övék, vagy nem létezik',
+  'Made a professional code': 'Szakembernek szóló kódot hozott létre',
+  'Revoked a professional code': 'Visszavont egy szakembernek szóló kódot',
+  'Redeemed a professional code': 'Beváltott egy szakembernek szóló kódot',
+  'Redeeming a professional code failed': 'Szakembernek szóló kód beváltása sikertelen',
+  'wrong professional codes': 'hibás szakembernek szóló kódok',
+  'that code is not theirs, or does not exist': 'az a kód nem az övék, vagy nem létezik',
 }

@@ -2650,4 +2650,10 @@ export default {
   'Blocked a professional from reaching an athlete’s data': 'Bir uzmanın bir sporcunun verilerine ulaşmasını engelledi',
   'the account is not a professional': 'hesap bir uzmana ait değil',
   'that link is not theirs, or does not exist': 'bu bağlantı onlara ait değil ya da yok',
+  'Made a professional code': 'Bir uzman kodu oluşturdu',
+  'Revoked a professional code': 'Bir uzman kodunu iptal etti',
+  'Redeemed a professional code': 'Bir uzman kodunu kullandı',
+  'Redeeming a professional code failed': 'Uzman kodunu kullanma başarısız oldu',
+  'wrong professional codes': 'yanlış uzman kodları',
+  'that code is not theirs, or does not exist': 'bu kod onlara ait değil ya da yok',
 }

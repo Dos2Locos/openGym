@@ -2670,4 +2670,10 @@ export default {
   'Blocked a professional from reaching an athlete’s data': 'Einem Profi den Zugriff auf Daten eines Athleten verweigert',
   'the account is not a professional': 'das Konto ist kein Profi-Konto',
   'that link is not theirs, or does not exist': 'die Verknüpfung gehört ihnen nicht oder existiert nicht',
+  'Made a professional code': 'Einen Profi-Code erstellt',
+  'Revoked a professional code': 'Einen Profi-Code widerrufen',
+  'Redeemed a professional code': 'Einen Profi-Code eingelöst',
+  'Redeeming a professional code failed': 'Einlösen eines Profi-Codes fehlgeschlagen',
+  'wrong professional codes': 'falsche Profi-Codes',
+  'that code is not theirs, or does not exist': 'dieser Code gehört ihnen nicht oder existiert nicht',
 }

@@ -2356,6 +2356,120 @@ paths:
         '403': { description: "Not this account's link, or no such link (the same answer for both).", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
         '404': { description: The link was already ended., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
+  /api/pro/codes:
+    get:
+      tags: [professional]
+      operationId: proCodes
+      summary: My codes
+      description: |
+        The professional's codes, newest first, with expiry and uses. The value is never in
+        this list: it was shown once, when the code was made.
+      responses:
+        '200':
+          description: The codes.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  codes: { type: array, items: { $ref: '#/components/schemas/ProCode' } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Not a professional., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+    post:
+      tags: [professional]
+      operationId: proCodeCreate
+      summary: Make a code
+      description: |
+        A reusable code (12 characters, 60 bits from the system's random source) an athlete
+        redeems to link with this professional. Valid 14 days unless `days` says otherwise
+        (30 at most), and for as many uses as `maxUses` allows (unlimited when omitted). Only
+        its SHA-256 and last four characters are kept: **the full value is in this answer and
+        nowhere else.** Audited (`pro.code.create`).
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                days: { type: number, exclusiveMinimum: 0, maximum: 30, description: Lifetime in days; default 14. }
+                maxUses: { oneOf: [{ type: integer, minimum: 1 }, { type: 'null' }] }
+      responses:
+        '200':
+          description: The new code, value included.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    allOf:
+                      - { $ref: '#/components/schemas/ProCode' }
+                      - type: object
+                        properties:
+                          code: { type: string, description: The value, shown only here. }
+        '400': { description: "`days` or `maxUses` out of range.", content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Not a professional., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/pro/codes/{id}:
+    delete:
+      tags: [professional]
+      operationId: proCodeRevoke
+      summary: Revoke a code
+      description: |
+        Immediate: the next redemption already fails. Someone else's code and one that does not
+        exist get the same 403 (logged as `pro.denied`). Audited (`pro.code.revoke`).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Revoked.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok: { type: boolean, const: true }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { description: Not a professional, or not this professional's code., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '404': { description: Already revoked., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /api/me/pro/redeem:
+    post:
+      tags: [professional]
+      operationId: meProRedeem
+      summary: Redeem a professional's code
+      description: |
+        Creates the link as `active` with exactly the scopes sent, in one step: redeeming is the
+        athlete's consent. A code that does not exist, expired, was revoked, ran out, is the
+        caller's own, or whose pair is already linked all get the same 400, so nothing here tells a
+        guesser which codes are real. Throttled like the password routes, by address and by
+        account (5 free misses per account, then a pause that doubles; 429 with `code: locked`).
+        Audited (`pro.code.redeem`, `pro.code.fail`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code: { type: string, description: "The value, in any case; spaces and dashes are ignored." }
+                scopes: { type: array, items: { type: string, enum: [training, health] }, description: What the athlete shares; empty or absent shares nothing. }
+      responses:
+        '200':
+          description: The active link.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  link: { $ref: '#/components/schemas/ProLinkAthlete' }
+        '400': { description: The code does not work (one answer for every reason), or the body is malformed., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { description: Too many wrong codes; wait `retryAfter` seconds., content: { application/json: { schema: { type: object, properties: { error: { type: string }, code: { type: string, enum: [locked] }, retryAfter: { type: integer } } } } } }
+
   /api/pro/athletes:
     get:
       tags: [professional]
@@ -4101,6 +4215,18 @@ components:
             auth: { type: string }
 
     # ------------------------------------------------------------------ admin
+    ProCode:
+      type: object
+      description: "A professional's code as listed, never its value."
+      properties:
+        id: { type: string }
+        last4: { type: string }
+        createdAt: { type: string }
+        expiresAt: { type: string }
+        maxUses: { oneOf: [{ type: integer }, { type: 'null' }] }
+        uses: { type: integer }
+        active: { type: boolean, description: Not revoked, not expired, not used up. }
+
     ProLinkAthlete:
       type: object
       description: A professional link as its athlete sees it.

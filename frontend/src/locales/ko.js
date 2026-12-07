@@ -2650,4 +2650,10 @@ export default {
   'Blocked a professional from reaching an athlete’s data': '전문가가 운동하는 사람의 데이터에 접근하는 것을 차단함',
   'the account is not a professional': '전문가 계정이 아닙니다',
   'that link is not theirs, or does not exist': '해당 연결이 본인 것이 아니거나 존재하지 않습니다',
+  'Made a professional code': '전문가 코드를 만듦',
+  'Revoked a professional code': '전문가 코드를 폐기함',
+  'Redeemed a professional code': '전문가 코드를 사용함',
+  'Redeeming a professional code failed': '전문가 코드 사용에 실패함',
+  'wrong professional codes': '잘못된 전문가 코드',
+  'that code is not theirs, or does not exist': '해당 코드가 본인 것이 아니거나 존재하지 않습니다',
 }

@@ -2643,4 +2643,10 @@ export default {
   'Blocked a professional from reaching an athlete’s data': '已阻擋專業人員存取學員的資料',
   'the account is not a professional': '此帳號不是專業人員',
   'that link is not theirs, or does not exist': '該連結不屬於他們，或不存在',
+  'Made a professional code': '建立專業人員代碼',
+  'Revoked a professional code': '撤銷專業人員代碼',
+  'Redeemed a professional code': '兌換專業人員代碼',
+  'Redeeming a professional code failed': '兌換專業人員代碼失敗',
+  'wrong professional codes': '錯誤的專業人員代碼',
+  'that code is not theirs, or does not exist': '該代碼不屬於他們，或不存在',
 }

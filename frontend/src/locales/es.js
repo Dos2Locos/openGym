@@ -2650,4 +2650,10 @@ export default {
   'Blocked a professional from reaching an athlete’s data': 'Bloqueó a un profesional que intentaba llegar a datos de un alumno',
   'the account is not a professional': 'la cuenta no es de un profesional',
   'that link is not theirs, or does not exist': 'ese vínculo no es suyo o no existe',
+  'Made a professional code': 'Creó un código de profesional',
+  'Revoked a professional code': 'Revocó un código de profesional',
+  'Redeemed a professional code': 'Canjeó un código de profesional',
+  'Redeeming a professional code failed': 'Falló el canje de un código de profesional',
+  'wrong professional codes': 'códigos de profesional incorrectos',
+  'that code is not theirs, or does not exist': 'ese código no es suyo o no existe',
 }

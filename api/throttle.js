@@ -65,6 +65,8 @@ const THROTTLED = {
   'POST /api/account/email': 'email', 'DELETE /api/account/email': null,
   // Redeeming a device link (#95). Adding or removing a passkey and making a link only spend the
   // budget: the password that may prove them counts its own failures (passwordAttempt).
+  // Redeeming a professional's code (B3): a guess at a way into someone's athlete list.
+  'POST /api/me/pro/redeem': 'code',
   'POST /api/device-link/options': 'link', 'POST /api/device-link/verify': 'link',
   'POST /api/account/passkeys/options': null, 'POST /api/account/device-link': null,
   'DELETE /api/account/passkeys': null

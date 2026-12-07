@@ -69,6 +69,12 @@ const LABELS = {
   'pro.link.scopes': () => t('Changed what a professional can see'),
   'pro.link.decline': () => t('Declined a link with a professional'),
   'pro.link.revoke': () => t('Ended a link with a professional'),
+  // A professional's codes (B3): `msg` is the last four characters, never the code. A failed
+  // redemption does not say whether the code existed.
+  'pro.code.create': () => t('Made a professional code'),
+  'pro.code.revoke': () => t('Revoked a professional code'),
+  'pro.code.redeem': () => t('Redeemed a professional code'),
+  'pro.code.fail': () => t('Redeeming a professional code failed'),
   'pro.denied': () => t('Blocked a professional from reaching an athlete’s data'),
   'admin.audit.clear': () => t('Cleared the activity log'),
   // The server's own moves (api/db/legacy-import.js): its data brought over from the JSON files of
@@ -118,12 +124,14 @@ const REASONS = {
   'reset-invalid': () => t('wrong or expired reset code'),
   'link-invalid': () => t('wrong, used or expired device code'),
   'not-professional': () => t('the account is not a professional'),
+  'no-code': () => t('that code is not theirs, or does not exist'),
   'no-link': () => t('that link is not theirs, or does not exist'),
   'passkey-limit': () => t('the profile already has as many passkeys as it can hold'),
   // What an `auth.throttled` pause was for.
   'password': () => t('wrong passwords or reset codes'),
   'signup': () => t('wrong invite codes on password signup'),
   'link': () => t('wrong one-time device codes'),
+  'code': () => t('wrong professional codes'),
   'email': () => t('e-mail addresses already in use'),
   // What a `media.throttled` pause was for.
   'upload': () => t('photo and video uploads'),

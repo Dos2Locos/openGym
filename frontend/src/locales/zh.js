@@ -2650,4 +2650,10 @@ export default {
   'Blocked a professional from reaching an athlete’s data': '已阻止专业人员访问学员的数据',
   'the account is not a professional': '此账号不是专业人员',
   'that link is not theirs, or does not exist': '该关联不属于他们，或不存在',
+  'Made a professional code': '创建专业人员代码',
+  'Revoked a professional code': '撤销专业人员代码',
+  'Redeemed a professional code': '兑换专业人员代码',
+  'Redeeming a professional code failed': '兑换专业人员代码失败',
+  'wrong professional codes': '错误的专业人员代码',
+  'that code is not theirs, or does not exist': '该代码不属于他们，或不存在',
 }

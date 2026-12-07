@@ -2650,4 +2650,10 @@ export default {
   'Blocked a professional from reaching an athlete’s data': 'एक पेशेवर को एथलीट के डेटा तक पहुँचने से रोका',
   'the account is not a professional': 'खाता पेशेवर का नहीं है',
   'that link is not theirs, or does not exist': 'वह जुड़ाव उनका नहीं है, या मौजूद नहीं है',
+  'Made a professional code': 'पेशेवर कोड बनाया',
+  'Revoked a professional code': 'पेशेवर कोड रद्द किया',
+  'Redeemed a professional code': 'पेशेवर कोड का उपयोग किया',
+  'Redeeming a professional code failed': 'पेशेवर कोड का उपयोग विफल रहा',
+  'wrong professional codes': 'गलत पेशेवर कोड',
+  'that code is not theirs, or does not exist': 'वह कोड उनका नहीं है, या मौजूद नहीं है',
 }

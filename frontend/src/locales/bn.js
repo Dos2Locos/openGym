@@ -2729,4 +2729,10 @@ export default {
   'Blocked a professional from reaching an athlete’s data': 'একজন পেশাদারকে অ্যাথলিটের ডেটা পাওয়া থেকে আটকেছে',
   'the account is not a professional': 'অ্যাকাউন্টটি পেশাদার নয়',
   'that link is not theirs, or does not exist': 'সংযোগটি তাদের নয়, অথবা নেই',
+  'Made a professional code': 'একটি পেশাদার কোড তৈরি করেছে',
+  'Revoked a professional code': 'একটি পেশাদার কোড বাতিল করেছে',
+  'Redeemed a professional code': 'একটি পেশাদার কোড ব্যবহার করেছে',
+  'Redeeming a professional code failed': 'পেশাদার কোড ব্যবহার ব্যর্থ হয়েছে',
+  'wrong professional codes': 'ভুল পেশাদার কোড',
+  'that code is not theirs, or does not exist': 'কোডটি তাদের নয়, অথবা নেই',
 }

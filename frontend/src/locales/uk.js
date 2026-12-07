@@ -2647,4 +2647,10 @@ export default {
   'Blocked a professional from reaching an athlete’s data': 'Заблокував(ла) фахівця, який намагався дістатися до даних підопічного',
   'the account is not a professional': 'акаунт не належить фахівцю',
   'that link is not theirs, or does not exist': 'цей зв’язок не їхній або не існує',
+  'Made a professional code': 'Створив(ла) код фахівця',
+  'Revoked a professional code': 'Відкликав(ла) код фахівця',
+  'Redeemed a professional code': 'Скористався(лась) кодом фахівця',
+  'Redeeming a professional code failed': 'Не вдалося скористатися кодом фахівця',
+  'wrong professional codes': 'хибні коди фахівців',
+  'that code is not theirs, or does not exist': 'цей код не їхній або не існує',
 }

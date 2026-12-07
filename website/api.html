@@ -247,7 +247,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   <p class="api-facts">
     <span>OpenAPI 3.1.0</span>
     <span>openGym v1.4.1</span>
-    <span>86 endpoints</span>
+    <span>90 endpoints</span>
     <span>AGPL-3.0-or-later</span>
   </p>
 
@@ -2718,6 +2718,166 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
   </div>
 </details>
 
+<details class="ep" id="op-proCodes">
+  <summary>
+    <span class="m get">GET</span>
+    <span class="ep-path"><code>/api/pro/codes</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">My codes</span>
+  </summary>
+  <div class="ep-body">
+<p>The professional's codes, newest first, with expiry and uses. The value is never in this list: it was shown once, when the code was made.</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+
+
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">The codes.<span class="r-sig">{ codes: <a href="#schema-ProCode">ProCode</a>[] }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">403</span>
+    <span class="p-desc">Not a professional.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-proCodeCreate">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/pro/codes</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Make a code</span>
+  </summary>
+  <div class="ep-body">
+<p>A reusable code (12 characters, 60 bits from the system's random source) an athlete redeems to link with this professional. Valid 14 days unless <code>days</code> says otherwise (30 at most), and for as many uses as <code>maxUses</code> allows (unlimited when omitted). Only its SHA-256 and last four characters are kept: <b>the full value is in this answer and nowhere else.</b> Audited (<code>pro.code.create</code>).</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span> <span class="p-hint">(optional)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">days</span>
+    <span class="p-type">number <span class="p-hint">(&ndash;30)</span></span>
+    <span class="p-desc">Lifetime in days; default 14.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">maxUses</span>
+    <span class="p-type">integer <span class="p-hint">(1&ndash;)</span> | null</span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">The new code, value included.<span class="r-sig">{ code: object }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc"><code>days</code> or <code>maxUses</code> out of range.</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">403</span>
+    <span class="p-desc">Not a professional.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-proCodeRevoke">
+  <summary>
+    <span class="m delete">DELETE</span>
+    <span class="ep-path"><code>/api/pro/codes/{id}</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Revoke a code</span>
+  </summary>
+  <div class="ep-body">
+<p>Immediate: the next redemption already fails. Someone else's code and one that does not exist get the same 403 (logged as <code>pro.denied</code>). Audited (<code>pro.code.revoke</code>).</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+<p class="ep-h">Query parameters</p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">id <span class="p-hint">(path)</span><em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+</div>
+
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">Revoked.<span class="r-sig">{ ok: always true }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">403</span>
+    <span class="p-desc">Not a professional</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">404</span>
+    <span class="p-desc">Already revoked.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
+<details class="ep" id="op-meProRedeem">
+  <summary>
+    <span class="m post">POST</span>
+    <span class="ep-path"><code>/api/me/pro/redeem</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">Redeem a professional's code</span>
+  </summary>
+  <div class="ep-body">
+<p>Creates the link as <code>active</code> with exactly the scopes sent, in one step: redeeming is the athlete's consent. A code that does not exist, expired, was revoked, ran out, is the caller's own, or whose pair is already linked all get the same 400, so nothing here tells a guesser which codes are real. Throttled like the password routes, by address and by account (5 free misses per account, then a pause that doubles; 429 with <code>code: locked</code>). Audited (<code>pro.code.redeem</code>, <code>pro.code.fail</code>).</p>
+    <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
+
+<p class="ep-h">Request body <span class="p-hint">(JSON)</span></p><div class="ptab">
+  <div class="prow">
+    <span class="p-name">code<em class="p-req" title="required">required</em></span>
+    <span class="p-type">string</span>
+    <span class="p-desc">The value, in any case; spaces and dashes are ignored.</span>
+  </div>
+  <div class="prow">
+    <span class="p-name">scopes</span>
+    <span class="p-type">(&quot;training&quot; | &quot;health&quot;)[]</span>
+    <span class="p-desc">What the athlete shares; empty or absent shares nothing.</span>
+  </div>
+</div>
+    <p class="ep-h">Responses</p>
+    <div class="ptab">
+  <div class="prow rrow">
+    <span class="r-code s2">200</span>
+    <span class="p-desc">The active link.<span class="r-sig">{ link: <a href="#schema-ProLinkAthlete">ProLinkAthlete</a> }</span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">400</span>
+    <span class="p-desc">The code does not work (one answer for every reason)</span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">401</span>
+    <span class="p-desc">No session, expired/revoked session, or a disabled account.<span class="r-sig"><code>{&quot;error&quot;:&quot;not signed in&quot;}</code></span></span>
+  </div>
+  <div class="prow rrow">
+    <span class="r-code s4">429</span>
+    <span class="p-desc">Too many wrong codes; wait <code>retryAfter</code> seconds.</span>
+  </div>
+    </div>
+  </div>
+</details>
+
 <details class="ep" id="op-proAthletes">
   <summary>
     <span class="m get">GET</span>
@@ -4858,6 +5018,54 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="p-name">keys.auth<em class="p-req" title="required">required</em></span>
     <span class="p-type">string</span>
     <span class="p-desc"></span>
+  </div>
+</div>
+  </div>
+</details>
+
+<details class="ep sch" id="schema-ProCode">
+  <summary>
+    <span class="sch-name"><code>ProCode</code></span>
+    <span class="ep-chev" aria-hidden="true"></span>
+    <span class="ep-sum">A professional's code as listed, never its value.</span>
+  </summary>
+  <div class="ep-body">
+
+<div class="ptab">
+  <div class="prow">
+    <span class="p-name">id</span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">last4</span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">createdAt</span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">expiresAt</span>
+    <span class="p-type">string</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">maxUses</span>
+    <span class="p-type">integer | null</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">uses</span>
+    <span class="p-type">integer</span>
+    <span class="p-desc"></span>
+  </div>
+  <div class="prow">
+    <span class="p-name">active</span>
+    <span class="p-type">boolean</span>
+    <span class="p-desc">Not revoked</span>
   </div>
 </div>
   </div>

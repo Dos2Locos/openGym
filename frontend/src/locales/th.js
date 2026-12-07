@@ -2661,4 +2661,10 @@ export default {
   'Blocked a professional from reaching an athlete’s data': 'ปิดกั้นผู้เชี่ยวชาญที่พยายามเข้าถึงข้อมูลของผู้ฝึก',
   'the account is not a professional': 'บัญชีนี้ไม่ใช่ของผู้เชี่ยวชาญ',
   'that link is not theirs, or does not exist': 'การเชื่อมโยงนั้นไม่ใช่ของพวกเขา หรือไม่มีอยู่',
+  'Made a professional code': 'สร้างรหัสผู้เชี่ยวชาญ',
+  'Revoked a professional code': 'เพิกถอนรหัสผู้เชี่ยวชาญ',
+  'Redeemed a professional code': 'ใช้รหัสผู้เชี่ยวชาญ',
+  'Redeeming a professional code failed': 'ใช้รหัสผู้เชี่ยวชาญไม่สำเร็จ',
+  'wrong professional codes': 'รหัสผู้เชี่ยวชาญที่ไม่ถูกต้อง',
+  'that code is not theirs, or does not exist': 'รหัสนั้นไม่ใช่ของพวกเขา หรือไม่มีอยู่',
 }

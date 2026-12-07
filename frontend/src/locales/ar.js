@@ -2705,4 +2705,10 @@ export default {
   'Blocked a professional from reaching an athlete’s data': 'منع مهنيًّا من الوصول إلى بيانات رياضي',
   'the account is not a professional': 'الحساب ليس حساب مهنيّ',
   'that link is not theirs, or does not exist': 'هذا الارتباط ليس لهم أو غير موجود',
+  'Made a professional code': 'أنشأ رمزًا مهنيًّا',
+  'Revoked a professional code': 'ألغى رمزًا مهنيًّا',
+  'Redeemed a professional code': 'استخدم رمزًا مهنيًّا',
+  'Redeeming a professional code failed': 'فشل استخدام رمز مهنيّ',
+  'wrong professional codes': 'رموز مهنيّة خاطئة',
+  'that code is not theirs, or does not exist': 'هذا الرمز ليس لهم أو غير موجود',
 }

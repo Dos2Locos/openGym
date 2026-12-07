@@ -9,9 +9,10 @@
 // record are rows of their own (db/professional.js) read straight from the database.
 import { db, saveDb, database } from '../storage.js';
 import { isProfessional } from '../accounts.js';
-import { createProfessionalStore, SCOPES } from '../db/professional.js';
+import { createProfessionalStore, SCOPES, CODE_DEFAULT_DAYS, CODE_MAX_DAYS } from '../db/professional.js';
 import { json, readBody, text } from '../http.js';
 import { requireAdmin, readSession } from '../session.js';
+import { ADDR_FAILS, ACCOUNT_FAILS, limitAddress, tooMany } from '../throttle.js';
 import { audit } from './audit.js';
 
 let store = null;
@@ -63,6 +64,12 @@ const athleteView = l => ({
   id: l.id, status: l.status, scopes: l.scopes, requestedBy: l.requestedBy,
   createdAt: l.createdAt, consentedAt: l.consentedAt,
   professional: { id: l.professionalId, name: nameOf(l.professionalId) }
+});
+
+/** A code as its professional sees it in a list: never the value, only the last four characters. */
+const codeView = c => ({
+  id: c.id, last4: c.last4, createdAt: c.createdAt, expiresAt: c.expiresAt, maxUses: c.maxUses, uses: c.uses,
+  active: !c.revokedAt && new Date(c.expiresAt) > Date.now() && (c.maxUses == null || c.uses < c.maxUses)
 });
 
 const routes = {
@@ -160,6 +167,67 @@ const routes = {
     if (!done) return json(res, 404, { error: 'no such link' });
     audit(req, link.status === 'pending' ? 'pro.link.decline' : 'pro.link.revoke', { user: me, target: userById(link.professionalId) || { id: link.professionalId } });
     json(res, 200, { ok: true });
+  },
+
+  /* ---------- codes: a professional hands one out, an athlete redeems it ---------- */
+  // The full value is in this answer and nowhere else, ever: only its hash and last four are kept.
+  'POST /api/pro/codes': async (req, res) => {
+    const me = requireProfessional(req, res); if (!me) return;
+    const body = await readBody(req);
+    const days = body.days == null ? CODE_DEFAULT_DAYS : Number(body.days);
+    if (!(days > 0 && days <= CODE_MAX_DAYS)) return json(res, 400, { error: `days must be more than 0 and at most ${CODE_MAX_DAYS}` });
+    const maxUses = body.maxUses == null ? null : body.maxUses;
+    if (maxUses !== null && !(Number.isInteger(maxUses) && maxUses > 0)) return json(res, 400, { error: 'maxUses must be a positive whole number' });
+    const made = await professionalStore().createCode({ professionalId: me.id, days, maxUses });
+    audit(req, 'pro.code.create', { user: me, msg: '…' + made.last4 });
+    json(res, 200, { code: { ...codeView(made), code: made.code } });
+  },
+
+  'GET /api/pro/codes': async (req, res) => {
+    const me = requireProfessional(req, res); if (!me) return;
+    json(res, 200, { codes: (await professionalStore().listCodes(me.id)).map(codeView) });
+  },
+
+  // Immediate: the next redemption already fails. Someone else's code and one that does not exist
+  // get the same answer.
+  'DELETE /api/pro/codes/{id}': async (req, res) => {
+    const me = requireProfessional(req, res); if (!me) return;
+    const pro = professionalStore();
+    const done = await pro.revokeCode(req.params.id, me.id);
+    if (!done) {
+      const mine = (await pro.listCodes(me.id)).some(c => c.id === req.params.id);
+      return mine ? json(res, 404, { error: 'already revoked' }) : deny(req, res, me, 'no-code');
+    }
+    audit(req, 'pro.code.revoke', { user: me, msg: '…' + done.last4 });
+    json(res, 200, { ok: true });
+  },
+
+  // Redeeming is the athlete's consent: the link is born active with the scopes they choose here.
+  // Throttled like sign-in (by address and by account), and an unusable code gets one answer
+  // whether it never existed, expired, was revoked, ran out, was the caller's own, or the pair is
+  // already linked: nothing here tells a guesser which codes are real.
+  'POST /api/me/pro/redeem': async (req, res) => {
+    const me = requireUser(req, res); if (!me) return;
+    const body = await readBody(req);
+    const scopes = parseScopes(body.scopes ?? []);
+    if (!scopes || typeof body.code !== 'string' || body.code.length > 64) return json(res, 400, { error: 'send a code and a list of scopes' });
+    const acct = 'code:' + me.id, addr = 'code|' + limitAddress(req);
+    const wait = ACCOUNT_FAILS.retryAfter(acct) || ADDR_FAILS.retryAfter(addr);
+    if (wait) return tooMany(res, wait);
+    // Counted as a failure before the answer is known, so redemptions sent side by side cannot
+    // all start under one allowance; taken back below when the code turns out to be good.
+    const byAcct = ACCOUNT_FAILS.attempt(acct), byAddr = ADDR_FAILS.attempt(addr);
+    let link;
+    try { link = await professionalStore().redeem(body.code, me.id, scopes); }
+    catch (e) { byAcct.undo(); byAddr.undo(); throw e; }
+    if (!link) {
+      audit(req, 'pro.code.fail', { ok: false, user: me });
+      if (byAcct.lock || byAddr.lock) audit(req, 'auth.throttled', { ok: false, msg: 'code' });
+      return json(res, 400, { error: 'that code does not work' });
+    }
+    ACCOUNT_FAILS.clear(acct); byAddr.undo();
+    audit(req, 'pro.code.redeem', { user: me, target: userById(link.professionalId) || { id: link.professionalId }, msg: scopes.join(',') || 'none' });
+    json(res, 200, { link: athleteView(link) });
   },
 
   /* ---------- the professional: their own portfolio, nothing of anyone else's ---------- */
