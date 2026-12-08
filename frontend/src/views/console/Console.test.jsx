@@ -136,7 +136,7 @@ describe('navigation', () => {
   it('lists the admin sections and marks the current one', async () => {
     const page = open('/console/invites')
     await settle()
-    expect(navLabels(page)).toEqual(['Overview', 'Users', 'Professionals', 'Invite codes', 'Equipment', 'Activity log'])
+    expect(navLabels(page)).toEqual(['Overview', 'Users', 'Professionals', 'Invite codes', 'Activity log', 'Gear', 'Exercises'])
     expect(page.querySelector('.con-nav-link.on').textContent.trim()).toBe('Invite codes')
     expect(page.querySelector('.con-nav-link.on').getAttribute('aria-current')).toBe('page')
   })
@@ -510,7 +510,7 @@ describe('the professional area', () => {
     const labels = navLabels(page)
     expect(labels).toContain('Users')
     expect(labels).toContain('Students')
-    expect(labels).toContain('Codes')
+    expect(labels).toContain('Link codes')
   })
 
   it('an admin who is not a professional has no professional area', async () => {

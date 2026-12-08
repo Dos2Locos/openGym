@@ -15,6 +15,9 @@ import { t } from '../../lib/i18n.js'
 
 export const AREAS = [
   { id: 'admin', label: () => t('Administration') },
+  // The instance's catalogue: the equipment types and the exercises. Shared by admins and
+  // professionals, so it is not under Administration, which a professional does not have.
+  { id: 'catalogue', label: () => t('Catalogue') },
   { id: 'pro', label: () => t('Professional') }
 ]
 
@@ -24,13 +27,16 @@ export const SECTIONS = [
   // The accounts that carry the professional mark and who they are linked to: metadata, never training.
   { id: 'professionals', path: 'professionals', area: 'admin', icon: 'personCircle', label: () => t('Professionals'), visible: ctx => ctx.admin },
   { id: 'invites', path: 'invites', area: 'admin', icon: 'key', label: () => t('Invite codes'), visible: ctx => ctx.admin },
-  { id: 'equipment', path: 'equipment', area: 'admin', icon: 'dumbbell', label: () => t('Equipment'), visible: ctx => ctx.admin },
   // GET /api/config carries `coach` only when the instance offers the Coach.
   { id: 'coach', path: 'coach', area: 'admin', icon: 'sparkles', label: () => t('AI Coach'), visible: ctx => ctx.admin && !!ctx.config?.coach },
   { id: 'activity', path: 'activity', area: 'admin', icon: 'list', label: () => t('Activity log'), visible: ctx => ctx.admin && ctx.audit === true },
+  // Catalogue sections never land anyone (`home: false`): a professional who is not an admin opens
+  // on Students, an admin on the overview. The id and path `equipment` stay so old links still open.
+  { id: 'equipment', path: 'equipment', area: 'catalogue', home: false, icon: 'dumbbell', label: () => t('Gear'), visible: ctx => ctx.admin || ctx.professional },
+  { id: 'exercises', path: 'exercises', area: 'catalogue', home: false, icon: 'figureStrength', label: () => t('Exercises'), visible: ctx => ctx.admin || ctx.professional },
   // `pro` in paths, ids and strings, never `coach`: that word is the AI Coach.
   { id: 'pro-students', path: 'pro/students', area: 'pro', icon: 'person', label: () => t('Students'), visible: ctx => ctx.professional },
-  { id: 'pro-codes', path: 'pro/codes', area: 'pro', icon: 'qr', label: () => t('Codes'), visible: ctx => ctx.professional }
+  { id: 'pro-codes', path: 'pro/codes', area: 'pro', icon: 'qr', label: () => t('Link codes'), visible: ctx => ctx.professional }
 ]
 
 export const visibleSections = ctx => SECTIONS.filter(s => s.visible(ctx))
@@ -40,9 +46,13 @@ export const hasConsole = ctx => visibleSections(ctx).length > 0
 
 export const sectionHref = s => '/console' + (s.path ? '/' + s.path : '')
 
-/** Where this user lands: the first section they have, or null when they have none. */
+/**
+ * Where this user lands: the first section they have that is a landing (`home !== false`), else
+ * the first they have at all, or null when they have none.
+ */
 export const homeHref = ctx => {
-  const first = visibleSections(ctx)[0]
+  const all = visibleSections(ctx)
+  const first = all.find(s => s.home !== false) || all[0]
   return first ? sectionHref(first) : null
 }
 

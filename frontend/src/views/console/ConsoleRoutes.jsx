@@ -4,7 +4,9 @@ import Overview from './Overview.jsx'
 import Users from './Users.jsx'
 import UserPage from './UserPage.jsx'
 import Invites from './Invites.jsx'
-import Equipment from './Equipment.jsx'
+import Material from './Material.jsx'
+import Exercises from './Exercises.jsx'
+import ExercisePage from './ExercisePage.jsx'
 import Coach from './Coach.jsx'
 import Activity from './Activity.jsx'
 import Professionals from './Professionals.jsx'
@@ -26,7 +28,9 @@ export default function ConsoleRoutes() {
       <Route path="professionals" element={gate('professionals', <Professionals />)} />
       <Route path="professionals/:id" element={gate('professionals', <ProfessionalPage />)} />
       <Route path="invites" element={gate('invites', <Invites />)} />
-      <Route path="equipment" element={gate('equipment', <Equipment />)} />
+      <Route path="equipment" element={gate('equipment', <Material />)} />
+      <Route path="exercises" element={gate('exercises', <Exercises />)} />
+      <Route path="exercises/:id" element={gate('exercises', <ExercisePage />)} />
       <Route path="coach" element={gate('coach', <Coach />)} />
       <Route path="activity" element={gate('activity', <Activity />)} />
       <Route path="pro/students" element={gate('pro-students', <ProStudents />)} />
