@@ -494,6 +494,15 @@ describe('the professional area', () => {
     expect(where.pathname).toBe('/console/pro/students')
   })
 
+  it('a professional who is not an admin can open Equipment, and sees no proposals there', async () => {
+    mocks.store.user = PRO
+    const page = open('/console/equipment')
+    await settle()
+    expect(where.pathname).toBe('/console/equipment')
+    expect(navLabels(page)).toContain('Equipment')
+    expect(navLabels(page)).not.toContain('Users')
+  })
+
   it('someone with neither mark, and a guest, go home', async () => {
     mocks.store.user = { id: 'u1', name: 'Mallory' }
     open('/console/pro/students'); await settle()
