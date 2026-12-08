@@ -2,6 +2,7 @@ import { createEquipmentStore } from '../equipment.js';
 import { db, database } from '../storage.js';
 import { json, readBody, text } from '../http.js';
 import { readSession, requireAdmin } from '../session.js';
+import { isAdmin, isProfessional } from '../accounts.js';
 import { audit } from './audit.js';
 
 // Equipment types the instance adds, their proposals and the needs on catalogue exercises
@@ -14,6 +15,16 @@ async function start() {
     persist: doc => database().query(
       'INSERT INTO equipment (id, doc) VALUES (1, $1) ON CONFLICT (id) DO UPDATE SET doc = EXCLUDED.doc', [JSON.stringify(doc)])
   });
+}
+
+// The list of types and the needs on catalogue exercises are what a professional prescribes from,
+// so they keep it with the admin. The proposals (who asked for what) and their resolution stay
+// the admin's. Same 401/403 as requireAdmin, and the same record of a refusal.
+function requireCurator(req, res) {
+  const user = readSession(req);
+  if (!user) { json(res, 401, { error: 'not signed in' }); return null; }
+  if (!isAdmin(user) && !isProfessional(user)) { audit(req, 'admin.denied', { ok: false, user }); json(res, 403, { error: 'forbidden' }); return null; }
+  return user;
 }
 
 const routes = {
@@ -42,13 +53,14 @@ const routes = {
 
   /* ---------- equipment types (admin) ---------- */
   'GET /api/admin/equipment': async (req, res) => {
-    if (!requireAdmin(req, res)) return;
-    json(res, 200, EQUIPMENT.adminView(uid => db.users.find(u => u.id === uid)?.name || null));
+    const user = requireCurator(req, res); if (!user) return;
+    const view = EQUIPMENT.adminView(uid => db.users.find(u => u.id === uid)?.name || null);
+    json(res, 200, isAdmin(user) ? view : { ...view, proposals: [] });
   },
 
   // { name } creates a type, { id, name } renames one.
   'POST /api/admin/equipment/types': async (req, res) => {
-    const admin = requireAdmin(req, res); if (!admin) return;
+    const admin = requireCurator(req, res); if (!admin) return;
     const r = await EQUIPMENT.saveType(await readBody(req));
     if (r.error) return json(res, r.status, { error: r.error });
     audit(req, r.created ? 'admin.equipment.create' : 'admin.equipment.rename', { user: admin, msg: r.type.name });
@@ -56,7 +68,7 @@ const routes = {
   },
 
   'POST /api/admin/equipment/types/delete': async (req, res) => {
-    const admin = requireAdmin(req, res); if (!admin) return;
+    const admin = requireCurator(req, res); if (!admin) return;
     const r = await EQUIPMENT.deleteType(text((await readBody(req)).id));
     if (r.error) return json(res, r.status, { error: r.error });
     audit(req, 'admin.equipment.delete', { user: admin, msg: r.type.name });
@@ -65,7 +77,7 @@ const routes = {
 
   // { exId, types }: what a catalogue exercise needs beside its own equipment; [] clears it.
   'POST /api/admin/equipment/needs': async (req, res) => {
-    const admin = requireAdmin(req, res); if (!admin) return;
+    const admin = requireCurator(req, res); if (!admin) return;
     const r = await EQUIPMENT.setNeeds(await readBody(req));
     if (r.error) return json(res, r.status, { error: r.error });
     audit(req, 'admin.equipment.needs', { user: admin, msg: `${r.exId}: ${r.types.join(', ') || '-'}` });

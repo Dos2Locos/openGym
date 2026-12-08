@@ -24,7 +24,8 @@ export const SECTIONS = [
   // The accounts that carry the professional mark and who they are linked to: metadata, never training.
   { id: 'professionals', path: 'professionals', area: 'admin', icon: 'personCircle', label: () => t('Professionals'), visible: ctx => ctx.admin },
   { id: 'invites', path: 'invites', area: 'admin', icon: 'key', label: () => t('Invite codes'), visible: ctx => ctx.admin },
-  { id: 'equipment', path: 'equipment', area: 'admin', icon: 'dumbbell', label: () => t('Equipment'), visible: ctx => ctx.admin },
+  // Shared with professionals, who prescribe from it; never where anyone lands (`home: false`), so a professional who is not an admin still opens on Students.
+  { id: 'equipment', path: 'equipment', area: 'admin', home: false, icon: 'dumbbell', label: () => t('Equipment'), visible: ctx => ctx.admin || ctx.professional },
   // GET /api/config carries `coach` only when the instance offers the Coach.
   { id: 'coach', path: 'coach', area: 'admin', icon: 'sparkles', label: () => t('AI Coach'), visible: ctx => ctx.admin && !!ctx.config?.coach },
   { id: 'activity', path: 'activity', area: 'admin', icon: 'list', label: () => t('Activity log'), visible: ctx => ctx.admin && ctx.audit === true },
@@ -42,7 +43,7 @@ export const sectionHref = s => '/console' + (s.path ? '/' + s.path : '')
 
 /** Where this user lands: the first section they have, or null when they have none. */
 export const homeHref = ctx => {
-  const first = visibleSections(ctx)[0]
+  const first = visibleSections(ctx).find(s => s.home !== false)
   return first ? sectionHref(first) : null
 }
 

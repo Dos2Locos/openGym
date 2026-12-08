@@ -16,7 +16,7 @@ const mintSession = uid => {
   const payload = `${uid}:${Date.now() + 86400000}:0`;
   return payload + '.' + crypto.createHmac('sha256', SECRET).update(payload).digest('base64url');
 };
-const ADMIN = 'u_adm_1', USER = 'u_usr_1';
+const ADMIN = 'u_adm_1', USER = 'u_usr_1', PRO = 'u_pro_1';
 
 async function startServer(t) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gym-eqr-'));
@@ -25,6 +25,7 @@ async function startServer(t) {
     users: [
       { id: ADMIN, name: 'Adminna', created: new Date().toISOString(), admin: true },
       { id: USER, name: 'Lola', created: new Date().toISOString() },
+      { id: PRO, name: 'Paco', created: new Date().toISOString(), professional: true },
     ],
     creds: [], subs: [], invites: [],
   }));
@@ -90,6 +91,20 @@ test('the admin routes refuse a user who is not an admin', async t => {
     ['POST', '/api/admin/equipment/proposals/resolve', { id: 'p-1', action: 'reject' }],
   ]) assert.equal((await h.call(m, route, { uid: USER, body })).status, 403, route);
   assert.deepEqual((await h.call('GET', '/api/equipment', { uid: USER })).body.types, []);
+});
+
+test('a professional keeps the types and the needs, but not the proposals', async t => {
+  const h = await startServer(t);
+  const made = await h.call('POST', '/api/admin/equipment/types', { uid: PRO, body: { name: 'Sled' } });
+  assert.equal(made.status, 200);
+  assert.equal((await h.call('POST', '/api/admin/equipment/needs', { uid: PRO, body: { exId: '0336', types: [made.body.type.id] } })).status, 200);
+  await h.call('POST', '/api/equipment/proposals', { uid: USER, body: { name: 'Rower' } });
+  const view = await h.call('GET', '/api/admin/equipment', { uid: PRO });
+  assert.equal(view.status, 200);
+  assert.deepEqual(view.body.proposals, [], 'who asked for what is the admin\'s');
+  assert.equal((await h.call('GET', '/api/admin/equipment', { uid: ADMIN })).body.proposals.length, 1);
+  assert.equal((await h.call('POST', '/api/admin/equipment/proposals/resolve', { uid: PRO, body: { id: 'p-1', action: 'reject' } })).status, 403);
+  assert.equal((await h.call('POST', '/api/admin/equipment/types/delete', { uid: PRO, body: { id: made.body.type.id } })).status, 200);
 });
 
 test('the admin manages types, needs and proposals, and each step is logged', async t => {
