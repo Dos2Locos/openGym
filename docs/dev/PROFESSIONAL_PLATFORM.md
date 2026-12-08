@@ -89,8 +89,90 @@ flowchart LR
 ```
 
 Verde: hecha. Azul: propuesta (cambio creado). Ámbar: pendiente. Gris discontinuo: dependencia externa (upstream).
-X1 acompaña a B3: no se publica B3 sin X1. Pueden empezar ya y en paralelo: A1 y A2
-(B1 y B2 están hechas).
+X1 acompaña a B3: no se publica B3 sin X1 (ambas ya archivadas). Sin dependencias abiertas: A1
+y A2, aunque A2 tiene una puerta regulatoria (MDR) que bloquea su construcción.
+
+### Camino a seguir (2026-12-08)
+
+Con las nueve propuestas C y las tres A creadas, el orden se decide por tres cosas: qué
+desbloquea más trabajo, qué archivos se pisan (`sections.js`, `ProStudentPage.jsx`) y qué trámite
+externo hay que arrancar cuanto antes.
+
+```mermaid
+flowchart LR
+    subgraph O0["Ola 0 · trámites, sin código"]
+        D1["Discussion upstream (A1)"]
+        R1["Revisión regulatoria MDR (puerta de A2)"]
+    end
+    subgraph O1["Ola 1 · en paralelo, sin dependencias"]
+        C1["C1 · console-catalogue-sections"]
+        C3["C3 · console-student-roster"]
+        C4["C4 · pro-codes-and-onboarding"]
+        C7["C7 · pro-health-read"]
+        A1["A1 · per-set-prescription"]
+    end
+    subgraph O2["Ola 2"]
+        C5["C5 · console-landing-and-a11y"]
+        C2["C2 · instance-exercises"]
+        C6["C6 · athlete-compatible-exercises"]
+        C9["C9 · pro-attention-dashboard"]
+        A3["A3 · phased-programmes"]
+    end
+    subgraph O3["Ola 3"]
+        C8["C8 · movement-restrictions"]
+        A2["A2 · rehab-self-managed"]
+        B4a["B4a · pro-templates-assignments"]
+        B4b["B4b · pro-shared-library"]
+    end
+    B4c["B4c · pro-progress-dashboards"]
+
+    D1 --> A1
+    R1 --> A2
+    C1 --> C5
+    C1 -. blanda .-> C2
+    C1 -. blanda .-> C6
+    C2 -. blanda .-> C6
+    C3 --> C9
+    C7 -. opcional .-> C9
+    C6 --> C8
+    C7 --> C8
+    A1 --> A3
+    A1 --> B4a & B4b
+    A2 --> B4c
+    A2 -. "datos de dolor/ROM" .-> A3
+    C2 -. "solapa con" .- B4b
+
+    classDef gate fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    classDef prop fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef todo fill:#fef3c7,stroke:#d97706,color:#78350f
+    class D1,R1 gate
+    class C1,C2,C3,C4,C5,C6,C7,C8,C9,A1,A2,A3 prop
+    class B4a,B4b,B4c todo
+```
+
+Rojo: trámite externo. Azul: propuesta lista para aplicar. Ámbar: aún sin cambio OpenSpec.
+
+1. **Ola 0, esta semana, sin código.** Abrir la Discussion upstream de A1 (CLA) y arrancar la
+   revisión regulatoria de A2 (MDCG 2019-11). Son los dos plazos que no controlamos.
+2. **Ola 1, en paralelo.** C1, C3, C4, C7 y A1 no dependen de nada. C1 va primero porque
+   desbloquea C5 y toca `sections.js`; A1 es el cuello de botella de la vía A (B4a, B4b y A3).
+3. **Ola 2.** C5 justo tras C1 (mismo `sections.js`). C2 cuando se decida lo de los medios. C6 y
+   C9 cuando C1/C2 y C3 estén aplicadas (C6 y C7 comparten `ProStudentPage.jsx`: aplicar una y
+   luego la otra). A3 tras A1; puede aterrizar antes que A2 con las puertas solo sobre fuerza.
+4. **Ola 3.** C8 cuando existan C6 y C7. A2 cuando la revisión regulatoria esté firmada. B4a y
+   B4b necesitan A1, y solo entonces se hace su `/opsx:propose`.
+5. **B4c** al final: necesita A2, y reutiliza las señales de C9.
+
+Riesgos a vigilar:
+
+- **B4b y C2 se solapan** (ejercicios de instancia frente a ejercicios del profesional que
+  llegan al alumno). Resolver el límite al cerrar C2, antes de proponer B4b.
+- **A1 y upstream #153/#154**: sin la Discussion, la prescripción por serie puede nacer
+  incompatible.
+- **A2 es la mayor (43 tareas) y toca datos de salud**: no empezar su construcción sin la puerta
+  regulatoria cerrada.
+- **B4a, B4b y B4c no tienen cambio OpenSpec todavía**; se proponen cuando sus dependencias estén
+  aplicadas, para no diseñar sobre supuestos que cambian.
 
 ---
 
