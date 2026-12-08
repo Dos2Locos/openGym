@@ -20,12 +20,30 @@ Estado: `pendiente` → `propuesta` (cambio creado) → `en curso` → `hecha` (
 | B2 | `server-modules-postgres`    | B   | —              | hecha     |
 | A1 | `per-set-prescription`       | A   | —              | pendiente |
 | A2 | `rehab-self-managed`         | A   | (A1 recomend.) | pendiente |
-| B3 | `professional-roles-consent` | B   | B1, B2         | en curso  |
+| B3 | `professional-roles-consent` | B   | B1, B2         | hecha     |
 | A3 | `phased-programmes`          | A   | A1, A2, #159   | pendiente |
 | B4a| `pro-templates-assignments`  | B   | B3, A1         | pendiente |
 | B4b| `pro-shared-library`         | B   | B3, A1         | pendiente |
 | B4c| `pro-progress-dashboards`    | B   | B3, A2         | pendiente |
-| X1 | `health-data-privacy`        | —   | —  (acompaña a B3) | en curso |
+| X1 | `health-data-privacy`        | —   | —  (acompaña a B3) | hecha |
+
+Propuestas de la revisión de la consola (2026-12-08, `docs/dev/CONSOLE_UX_REVIEW.md`), todas en
+estado `propuesta`:
+
+| ID | Cambio OpenSpec                  | Vía | Depende de                                        | Estado    |
+|----|----------------------------------|-----|---------------------------------------------------|-----------|
+| C1 | `console-catalogue-sections`     | B   | —                                                 | propuesta |
+| C2 | `instance-exercises`             | B   | C1 (decisión abierta: medios)                     | propuesta |
+| C3 | `console-student-roster`         | B   | —                                                 | propuesta |
+| C4 | `pro-codes-and-onboarding`       | B   | —                                                 | propuesta |
+| C5 | `console-landing-and-a11y`       | B   | (toca `sections.js`: aplicar tras C1)             | propuesta |
+| C6 | `athlete-compatible-exercises`   | B   | C1 y C2 blandas                                   | propuesta |
+| C7 | `pro-health-read`                | B   | —  (decide si A2 añade solo campos)               | propuesta |
+| C8 | `movement-restrictions`          | B   | C6, C7                                            | propuesta |
+| C9 | `pro-attention-dashboard`        | B   | C3 (paridad de señales)                           | propuesta |
+
+Seguimiento sin cambio propio todavía: notas del profesional para el alumno (`pro-athlete-notes`,
+esbozado en el diseño de C9). La prescripción (plantillas, «proponer rutina») sigue siendo A1/B4a.
 
 Tareas sueltas que no son un cambio:
 
