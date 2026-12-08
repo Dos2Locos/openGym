@@ -24,7 +24,8 @@ import { WeeklySetsHomeLine } from '../components/WeeklySets.jsx'
 import { RecapHomeCard } from '../components/Recap.jsx'
 import { scheduleModeOf } from '../lib/rotation.js'
 import { useConnectionTrouble } from '../components/SyncBanner.jsx'
-import { Button } from '../components/ui.jsx'
+import { Button, Row } from '../components/ui.jsx'
+import { hasConsole } from './console/sections.js'
 import { tappable } from '../lib/use-sheet-keyboard.js'
 import { glyphOf } from '../lib/glyphs.js'
 import { dayNoteOf } from '../lib/day-notes.js'
@@ -158,6 +159,10 @@ export default function Home() {
       <div><h1>{user ? t('Hi {0}', user.name) : 'openGym'}</h1><div className="sub">{today.toLocaleDateString(dateLocale(), { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
       <button className="iconbtn" data-tour="settings-gear" onClick={() => nav('/settings')} aria-label={trouble ? t('Settings') + ', ' + t('Connection problem') : t('Settings')}><Icon name="gear" />{trouble && <span className="tab-dot" aria-hidden="true" />}</button>
     </div>
+    {user && hasConsole({ admin: !!user.admin, professional: !!user.professional }) && <div style={{ marginBottom: 12 }}>
+      <Row icon="crown" iconTint="var(--indigo)" title={t('Console')} subtitle={user.admin ? t('Admin dashboard') : t('Professional area')}
+        accessory="chevron" onClick={() => nav('/console')} />
+    </div>}
     <TrainerNotice />
 
     <div className="card">
