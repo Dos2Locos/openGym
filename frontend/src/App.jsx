@@ -1,5 +1,6 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEMO } from './lib/demo.js'
+import { startsInConsole } from './lib/console-landing.js'
 import { useDailyWebdav } from './lib/use-daily-webdav.js'
 import { offlineBuild } from './lib/build-caps.js'
 import { hideBoot } from './lib/boot.js'
@@ -96,6 +97,8 @@ function lazyView(load) {
     return View ? <View {...props} /> : <Suspense fallback={null}><Lazy {...props} /></Suspense>
   }
 }
+// Set once an admin or professional has been sent to the console in this browser session.
+const CONSOLE_LANDED = 'gym_console_landed'
 const ConsoleRoutes = lazyView(() => import('./views/console/ConsoleRoutes.jsx'))
 const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
 const Connect = lazyView(() => import('./views/Connect.jsx'))
@@ -421,6 +424,17 @@ function Shell() {
   // A friend's routine link (components/RoutineShare.jsx): the same wait for the setup.
   useRoutineLinks(setupDone)
   useTourOffer(setupDone, loadTour)
+  // The console is where an admin or a professional starts: once per browser session, the first
+  // time the app opens on Home (or the root) with a mark that has a section. "Back to the app"
+  // in the console leaves it for the rest of the session; signing out resets it.
+  useEffect(() => {
+    let ss = null
+    try { ss = globalThis.sessionStorage } catch { /* no storage: land there every time */ }
+    if (!user) { try { ss?.removeItem(CONSOLE_LANDED) } catch {} return }
+    if (!startsInConsole({ user, setupDone, isGuest, pathname: loc.pathname, landed: !!ss?.getItem(CONSOLE_LANDED) })) return
+    try { ss?.setItem(CONSOLE_LANDED, '1') } catch {}
+    navigate('/console', { replace: true })
+  }, [user, setupDone, isGuest, loc.pathname])
   // The boot screen in index.html covers the start; it goes once there is something to show.
   useEffect(() => { if (ready || authed) hideBoot() }, [ready, authed])
   if (!ready && !authed) return (

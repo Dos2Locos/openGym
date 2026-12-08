@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useUI } from '../store/useUI.js'
 import { t, exerciseNameFor } from '../lib/i18n.js'
 import { getLang, LANGS } from '../lib/i18n-core.js'
-import { NAME_LANGS } from '../lib/equipment.js'
+import { NAME_LANGS, ALL_EQUIPMENT, ACCESSORIES, accessoriesOf, eqLabel } from '../lib/equipment.js'
 import { api } from '../lib/api.js'
 import { EXDB, searchExercises } from '../lib/exercises.js'
 import {
@@ -37,6 +37,19 @@ function errorText(code, tr) {
    'exists', other). */
 
 // How many of the app's languages a type has a name in.
+// What the catalogue itself has: every equipment value with how many exercises use it, the
+// accessories (bench, pull-up bar…) counted by the exercises that need them. Computed once.
+const CATALOGUE_KIT = (() => {
+  const n = {}
+  for (const e of EXDB) {
+    if (e.eq) n[e.eq] = (n[e.eq] || 0) + 1
+    for (const a of accessoriesOf(e)) n[a] = (n[a] || 0) + 1
+  }
+  return ALL_EQUIPMENT.map(id => ({ id, n: n[id] || 0, accessory: ACCESSORIES.includes(id) }))
+})()
+const BROWSE = 30
+const byName = (a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : 0)
+
 const coverage = type => NAME_LANGS.filter(l => type.names?.[l]).length
 
 /* A type's name in every language of the app, so whoever reads it in theirs sees it in theirs.
@@ -100,9 +113,19 @@ export function EquipmentManager({ inst, ops, tr = t }) {
   const found = q.trim() ? searchExercises(EXDB, q).slice(0, 20) : []
   const withNeeds = Object.keys(inst.needs).map(id => EXDB.find(e => e.id === id)).filter(Boolean)
   const typeName = id => inst.types.find(x => x.id === id)?.name || id
+  const browse = EXDB.slice().sort(byName).slice(0, BROWSE)
 
+  const [showKit, setShowKit] = useState(false)
   return <>
-    <div className="muted small" style={{ margin: '4px 0 8px' }}>{tr('Types')}</div>
+    <div className="muted small" style={{ margin: '4px 0 4px' }}>{tr('Equipment')}</div>
+    <div className="dim small" style={{ marginBottom: 8 }}>{tr('{0} equipment types', CATALOGUE_KIT.length)}</div>
+    <div className="chips" style={{ flexWrap: 'wrap', overflow: 'visible' }}>
+      {(showKit ? CATALOGUE_KIT : CATALOGUE_KIT.slice(0, 12)).map(k => <span key={k.id} className="chip nocap" title={tr('{0} exercises', k.n)}>
+        {eqLabel(k.id, inst) + ' · ' + k.n}</span>)}
+    </div>
+    {CATALOGUE_KIT.length > 12 && <Button size="sm" variant="ghost" style={{ marginTop: 6 }} onClick={() => setShowKit(v => !v)}>
+      {showKit ? '−' : '+' + (CATALOGUE_KIT.length - 12)}</Button>}
+    <div className="muted small" style={{ margin: '18px 0 8px' }}>{tr('Types')}</div>
     {!inst.types.length && <div className="dim small">{tr('No equipment types added yet.')}</div>}
     {inst.types.map(type => editing?.id === type.id
       ? <div key={type.id} style={{ display: 'flex', gap: 8, margin: '6px 0' }}>
@@ -131,27 +154,25 @@ export function EquipmentManager({ inst, ops, tr = t }) {
     </div>
     {err && <div className="small" style={errStyle}>{err}</div>}
 
-    {inst.types.length > 0 && <>
-      <div className="muted small" style={{ margin: '18px 0 4px' }}>{tr('Exercise needs')}</div>
-      <div className="dim small" style={{ marginBottom: 8 }}>
-        {tr('A catalogue exercise can need added equipment too. With the equipment filter on, it only shows to profiles that have it.')}
+    <div className="muted small" style={{ margin: '18px 0 4px' }}>{tr('Exercises')}</div>
+    <div className="dim small" style={{ marginBottom: 8 }}>
+      {tr('A catalogue exercise can need added equipment too. With the equipment filter on, it only shows to profiles that have it.')}
+    </div>
+    <SearchField value={q} placeholder={tr('Search the catalogue')} onChange={e => setQ(e.target.value)} onClear={() => setQ('')} />
+    {(found.length ? found : withNeeds.length ? withNeeds : browse).map(e => (
+      <div key={e.id} className="item" aria-pressed={e.id === exId} onClick={() => setExId(e.id === exId ? null : e.id)}
+        style={{ cursor: 'pointer', ...(e.id === exId ? { background: 'var(--acc-soft)' } : {}) }}>
+        <div className="grow"><div className="tt">{exerciseNameFor(e)}</div>
+          <div className="ss">{[eqLabel(e.eq, inst), ...(inst.needs[e.id] || []).map(typeName)].filter(Boolean).join(' · ')}</div></div>
       </div>
-      <SearchField value={q} placeholder={tr('Search the catalogue')} onChange={e => setQ(e.target.value)} onClear={() => setQ('')} />
-      {(found.length ? found : withNeeds).map(e => (
-        <div key={e.id} className="item" aria-pressed={e.id === exId} onClick={() => setExId(e.id === exId ? null : e.id)}
-          style={{ cursor: 'pointer', ...(e.id === exId ? { background: 'var(--acc-soft)' } : {}) }}>
-          <div className="grow"><div className="tt">{exerciseNameFor(e)}</div>
-            <div className="ss">{(inst.needs[e.id] || []).map(typeName).join(' · ') || tr('Needs nothing extra')}</div></div>
-        </div>
-      ))}
-      {ex && <div style={{ marginTop: 10 }}>
-        <div className="small" style={{ marginBottom: 6 }}>{tr('"{0}" also needs:', exerciseNameFor(ex))}</div>
-        <div className="chips">
-          {inst.types.map(type => <button key={type.id} className={'chip nocap' + (exNeeds.includes(type.id) ? ' on' : '')}
-            aria-pressed={exNeeds.includes(type.id)} onClick={() => toggleNeed(type.id)}>{type.name}</button>)}
-        </div>
-      </div>}
-    </>}
+    ))}
+    {ex && inst.types.length > 0 && <div style={{ marginTop: 10 }}>
+      <div className="small" style={{ marginBottom: 6 }}>{tr('"{0}" also needs:', exerciseNameFor(ex))}</div>
+      <div className="chips">
+        {inst.types.map(type => <button key={type.id} className={'chip nocap' + (exNeeds.includes(type.id) ? ' on' : '')}
+          aria-pressed={exNeeds.includes(type.id)} onClick={() => toggleNeed(type.id)}>{type.name}</button>)}
+      </div>
+    </div>}
   </>
 }
 
