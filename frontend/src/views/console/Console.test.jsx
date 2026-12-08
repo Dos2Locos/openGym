@@ -2,6 +2,7 @@
 // The console (/console/*) end to end, on the real router: who gets in, what the navigation
 // offers, and each section against a mocked API. Carries over the cases of the old Admin.test.jsx
 // and Admin.password.test.jsx (a failed user list, the reset-code flow, the sign-in e-mail).
+import { resetReads } from './pro-reads.js'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
@@ -492,6 +493,7 @@ describe('activity log', () => {
 
 
 describe('the professional area', () => {
+  beforeEach(() => resetReads())
   const PRO = { id: 'p1', name: 'Coach', professional: true }
   const ATHLETES = { athletes: [{ linkId: 'l1', athlete: { id: 'u2', name: 'Ana' }, scopes: ['training'], since: '2026-10-01T00:00:00Z' }] }
   const TRAINING = {

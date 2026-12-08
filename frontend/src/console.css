@@ -348,10 +348,18 @@ button.con-row{width:100%;text-align:start}
 .con-tab:focus-visible{outline:2px solid var(--acc-ink);outline-offset:-2px;border-radius:var(--r-sm)}
 .con-tab-n{font-size:12px;font-weight:600;color:var(--label-2);background:var(--surface-2);border-radius:999px;padding:1px 7px}
 .con-pills{display:flex;gap:6px;flex-wrap:wrap}
-.con-sessions details{border-top:var(--hair) solid var(--sep);padding:10px 0}
-.con-sessions details:first-child{border-top:0}
-.con-sessions summary{cursor:pointer;display:flex;gap:12px;align-items:center;list-style:none}
+.con-sessions{padding:2px 0}
+.con-sessions+.con-sessions{border-top:var(--hair) solid var(--sep)}
+.con-sessions summary{cursor:pointer;display:flex;gap:10px;align-items:center;list-style:none;min-height:44px;flex-wrap:wrap}
 .con-sessions summary::-webkit-details-marker{display:none}
+.con-sessions summary .chev{color:var(--label-2);font-size:14px;transition:transform .18s ease;flex:none}
+.con-sessions[open]>summary .chev{transform:rotate(90deg)}
+[dir="rtl"] .con-sessions summary .chev{transform:scaleX(-1)}
+[dir="rtl"] .con-sessions[open]>summary .chev{transform:scaleX(-1) rotate(90deg)}
+.con-sess-t{font-weight:600;min-width:0;overflow-wrap:anywhere}
+.con-sess-s{color:var(--label-2);font-size:13px;margin-inline-start:auto}
+.con-why{color:var(--label-2)}
+.con-pending{margin-top:32px}
 .con-sess-ex{margin:8px 0 0;padding:0;list-style:none;font-size:13.5px}
 .con-sess-ex li{display:flex;gap:10px;padding:3px 0;flex-wrap:wrap}
 .con-sess-ex .nm{font-weight:600;min-width:160px}
