@@ -18,10 +18,10 @@ Estado: `pendiente` → `propuesta` (cambio creado) → `en curso` → `hecha` (
 |----|------------------------------|-----|----------------|-----------|
 | B1 | `console-admin-redesign`     | B   | —              | hecha     |
 | B2 | `server-modules-postgres`    | B   | —              | hecha     |
-| A1 | `per-set-prescription`       | A   | —              | pendiente |
-| A2 | `rehab-self-managed`         | A   | (A1 recomend.) | pendiente |
+| A1 | `per-set-prescription`       | A   | —              | propuesta |
+| A2 | `rehab-self-managed`         | A   | (A1 recomend.) | propuesta |
 | B3 | `professional-roles-consent` | B   | B1, B2         | hecha     |
-| A3 | `phased-programmes`          | A   | A1, A2, #159   | pendiente |
+| A3 | `phased-programmes`          | A   | A1, A2, #159   | propuesta |
 | B4a| `pro-templates-assignments`  | B   | B3, A1         | pendiente |
 | B4b| `pro-shared-library`         | B   | B3, A1         | pendiente |
 | B4c| `pro-progress-dashboards`    | B   | B3, A2         | pendiente |
@@ -52,17 +52,45 @@ Tareas sueltas que no son un cambio:
 - [ ] Seguir los hitos de upstream v1.4.1 (#159, #57/#140), v1.4.2 (#154) y v1.4.3 (#153):
       tocan el mismo modelo que A1–A3.
 
-```
- dependencias
+```mermaid
+flowchart LR
+    B1["B1 · console-admin-redesign"]
+    B2["B2 · server-modules-postgres"]
+    X1["X1 · health-data-privacy"]
+    B3["B3 · professional-roles-consent"]
+    A1["A1 · per-set-prescription"]
+    A2["A2 · rehab-self-managed"]
+    U159(["#159 upstream"])
+    B4a["B4a · pro-templates-assignments"]
+    B4b["B4b · pro-shared-library"]
+    B4c["B4c · pro-progress-dashboards"]
+    A3["A3 · phased-programmes"]
 
-   B1 ----+                     A1 ----+----------+
-          +--> B3 --+--> B4a <--+      |          |
-   B2 ----+         +--> B4b <---------+          v
-                    +--> B4c <---- A2 ------> A3 (sobre #159 upstream)
-   X1 acompaña a B3 (no se publica B3 sin X1)
+    B1 --> B3
+    B2 --> B3
+    X1 -. "se publica con B3" .- B3
 
-   Pueden empezar ya y en paralelo: B1, B2, A1, A2
+    B3 --> B4a & B4b & B4c
+    A1 --> B4a & B4b
+    A2 --> B4c
+
+    A1 --> A3
+    A2 --> A3
+    U159 --> A3
+
+    classDef done fill:#d1fae5,stroke:#059669,color:#064e3b
+    classDef todo fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef prop fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef ext fill:#e5e7eb,stroke:#6b7280,color:#111827,stroke-dasharray:4 3
+    class B1,B2,B3,X1 done
+    class B4a,B4b,B4c todo
+    class A1,A2,A3 prop
+    class U159 ext
 ```
+
+Verde: hecha. Azul: propuesta (cambio creado). Ámbar: pendiente. Gris discontinuo: dependencia externa (upstream).
+X1 acompaña a B3: no se publica B3 sin X1. Pueden empezar ya y en paralelo: A1 y A2
+(B1 y B2 están hechas).
 
 ---
 
