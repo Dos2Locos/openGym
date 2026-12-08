@@ -34,7 +34,7 @@ estado `propuesta`:
 |----|----------------------------------|-----|---------------------------------------------------|-----------|
 | C1 | `console-catalogue-sections`     | B   | —                                                 | en curso  |
 | C2 | `instance-exercises`             | B   | C1 (decisión abierta: medios)                     | propuesta |
-| C3 | `console-student-roster`         | B   | —                                                 | propuesta |
+| C3 | `console-student-roster`         | B   | —                                                 | en curso  |
 | C4 | `pro-codes-and-onboarding`       | B   | —                                                 | propuesta |
 | C5 | `console-landing-and-a11y`       | B   | (toca `sections.js`: aplicar tras C1)             | en curso  |
 | C6 | `athlete-compatible-exercises`   | B   | C1 y C2 blandas                                   | propuesta |
@@ -333,6 +333,28 @@ secciones según el rol, y la administración rehecha dentro de él.
 - Deja preparado el hueco de navegación para la sección profesional (B3/B4).
 - Funciona contra la API actual; no depende de B2.
 - Abierto: i18n de la consola (hoy la administración es solo en inglés por diseño).
+
+#### Lista de alumnos con señales (C3)
+
+- **Forma nueva de `GET /api/pro/athletes`** (aditiva): `athletes` sigue con los mismos campos y
+  solo activos, y cada uno gana `status: 'active'` y, si comparte `health`, `healthStanding`
+  (metadato: ¿sigue vigente el consentimiento de salud?, nunca contenido). Los pendientes del propio
+  profesional van en un arreglo aparte, `pending: [{ linkId, status: 'pending', athlete, requestedBy,
+  since }]`. La lista no cuenta como acceso. `DELETE /api/pro/links/{id}?pending=1` retira solo una
+  solicitud que sigue pendiente; si el alumno la aceptó entretanto responde 404 y no toca el vínculo.
+- **Señales en el cliente**, con funciones puras (`lib/student-signals.js`): última sesión, sesiones
+  en 7 días, última sesión incompleta (series hechas < previstas de la rutina tal como está hoy) y el
+  orden «necesita atención». Salen de la lectura `training` ya existente.
+- **Coste en el registro de acceso.** Cada lectura de entrenamiento es un acceso anotado en el
+  registro del alumno. La lista lee solo a quien concede `training`, con 3 lecturas en vuelo como
+  máximo y una caché de 10 minutos compartida con la ficha, sin sondeo ni relectura al buscar u
+  ordenar; solo «Actualizar» relee. Una apertura en frío son N accesos (N = alumnos con `training`):
+  un profesional con 30 alumnos deja 30 entradas. Es el motivo para priorizar el agregado de servidor
+  de `pro-attention-dashboard` (B4c), que contaría un acceso por consulta y alimentaría las mismas
+  funciones puras.
+- **Salud honesta.** Mientras no exista lector (`pro-health-read`), la píldora dice «Salud
+  compartida · sin lectura todavía»; con el consentimiento caducado, «El consentimiento de salud
+  caducó». Ninguna pestaña vacía.
 
 #### Aterrizaje y accesibilidad de la consola (C5)
 
