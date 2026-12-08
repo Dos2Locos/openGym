@@ -301,11 +301,24 @@ const routes = {
   },
 
   /* ---------- the professional: their own portfolio, nothing of anyone else's ---------- */
-  // Names, scopes and since when. No training or health data, so it does not count as an access.
+  // Names, scopes and since when, plus the requests of their own still waiting for the athlete.
+  // No training or health data, so it does not count as an access. `healthStanding` is metadata: it
+  // says whether the athlete's health consent still stands (an adult, and the notice they signed is
+  // the current one), never anything of what is in it. The old fields stay; `pending` is a list of
+  // its own so a client that does not know it cannot mistake a request for an athlete.
   'GET /api/pro/athletes': async (req, res) => {
     const me = requireProfessional(req, res); if (!me) return;
-    const links = (await professionalStore().forProfessional(me.id)).filter(l => l.status === 'active');
-    json(res, 200, { athletes: links.map(l => ({ linkId: l.id, athlete: { id: l.athleteId, name: nameOf(l.athleteId) }, scopes: l.scopes, since: l.consentedAt })) });
+    const pro = professionalStore();
+    const links = await pro.forProfessional(me.id);
+    const athletes = [];
+    for (const l of links.filter(l => l.status === 'active')) {
+      const row = { linkId: l.id, status: 'active', athlete: { id: l.athleteId, name: nameOf(l.athleteId) }, scopes: l.scopes, since: l.consentedAt };
+      if (l.scopes.includes('health')) row.healthStanding = isAdult(userById(l.athleteId)) && await pro.healthGranted(l.athleteId, me.id);
+      athletes.push(row);
+    }
+    const pending = links.filter(l => l.status === 'pending')
+      .map(l => ({ linkId: l.id, status: 'pending', athlete: { id: l.athleteId, name: nameOf(l.athleteId) }, requestedBy: l.requestedBy, since: l.createdAt }));
+    json(res, 200, { athletes, pending });
   },
 
   // The one place a professional reads an athlete's data (B3): the `training` scope, a projection

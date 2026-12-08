@@ -96,12 +96,13 @@ test('a professional\'s portfolio holds their own active athletes, with names an
   const theirs = await h.call('GET', '/api/pro/athletes', PRO2);
   assert.deepEqual(theirs.body.athletes.map(a => a.athlete.name), ['Alex Athlete']);
   assert.ok(!theirs.raw.includes('Ana Athlete'), 'no trace of the other portfolio, nor of a pending request of someone else\'s');
-  assert.ok(!mine.raw.includes('Alex Athlete'));
+  assert.deepEqual(mine.body.pending.map(p => p.athlete.name), ['Alex Athlete'], 'the own pending request is listed, apart from the athletes');
+  assert.ok(!JSON.stringify(mine.body.athletes).includes('Alex Athlete'));
 });
 
 test('a professional with no athletes gets an empty list; anyone else is refused and it is logged', async t => {
   const h = await start(t);
-  assert.deepEqual((await h.call('GET', '/api/pro/athletes', PRO)).body, { athletes: [] });
+  assert.deepEqual((await h.call('GET', '/api/pro/athletes', PRO)).body, { athletes: [], pending: [] });
   assert.equal((await h.call('GET', '/api/pro/athletes', null)).status, 401);
   for (const uid of [PLAIN, ATH, ADMIN]) assert.equal((await h.call('GET', '/api/pro/athletes', uid)).status, 403, uid);
   const denied = (await storedAudit(h.dataDir)).filter(e => e.ev === 'pro.denied');
@@ -148,4 +149,50 @@ test('CORS lets the paired app use PATCH', async t => {
   const r = await fetch(h.api + '/api/me/pro/links/x', { method: 'OPTIONS', headers: { Origin: 'capacitor://localhost', 'Access-Control-Request-Method': 'PATCH' } });
   assert.equal(r.status, 204);
   assert.match(r.headers.get('access-control-allow-methods'), /PATCH/);
+});
+
+test('the portfolio lists the professional\'s own pending requests apart from the active athletes, and none of anyone else\'s', async t => {
+  const h = await start(t);
+  const live = await h.link(PRO, ATH, ['training']);
+  const waiting = await h.link(PRO, ATH2);
+  await h.link(PRO2, ATH2, ['training']);
+  const r = await h.call('GET', '/api/pro/athletes', PRO);
+  assert.deepEqual(r.body.athletes.map(a => [a.linkId, a.status]), [[live.id, 'active']]);
+  assert.deepEqual(r.body.pending.map(p => [p.linkId, p.status, p.athlete.name, p.requestedBy]), [[waiting.id, 'pending', 'Alex Athlete', 'admin']]);
+  assert.ok(r.body.pending[0].since);
+  assert.equal('scopes' in r.body.pending[0], false, 'a request carries no scopes');
+  const theirs = await h.call('GET', '/api/pro/athletes', PRO2);
+  assert.deepEqual(theirs.body.pending, []);
+  assert.ok(!theirs.raw.includes(waiting.id));
+  assert.ok(!r.raw.includes(SECRET_WORKOUT) && !/workouts|exercises/.test(r.raw), 'no training data in the list');
+});
+
+test('healthStanding says whether the health consent still stands, and only for athletes who share health', async t => {
+  const h = await start(t);
+  await h.link(PRO, ATH, ['training']);
+  await h.link(PRO, ATH2, ['training', 'health']);
+  let r = await h.call('GET', '/api/pro/athletes', PRO);
+  const by = n => r.body.athletes.find(a => a.athlete.name === n);
+  assert.equal('healthStanding' in by('Ana Athlete'), false, 'no health scope, no field');
+  assert.equal(by('Alex Athlete').healthStanding, true);
+  assert.ok(!/notice|adult|declar/i.test(r.raw), 'metadata only');
+  // The notice moved on: the latest grant is of an older version.
+  await h.pool.query(`INSERT INTO health_consents (athlete_id, professional_id, action, notice_version) VALUES ($1, $2, 'grant', 0)`, [ATH2, PRO]);
+  r = await h.call('GET', '/api/pro/athletes', PRO);
+  assert.equal(by('Alex Athlete').healthStanding, false);
+});
+
+test('taking back a pending request: only the one who owns it, and a 404 once it was accepted meanwhile', async t => {
+  const h = await start(t);
+  const waiting = await h.link(PRO, ATH2);
+  const foreign = await h.call('DELETE', `/api/pro/links/${waiting.id}`, PRO2);
+  const missing = await h.call('DELETE', '/api/pro/links/nope', PRO2);
+  assert.deepEqual([foreign.status, foreign.raw], [missing.status, missing.raw]);
+  assert.equal(foreign.status, 403);
+  assert.equal((await h.call('PATCH', `/api/me/pro/links/${waiting.id}`, ATH2, { scopes: ['training'] })).status, 200);
+  // The list the professional had still showed it pending: cancelling is now a plain revoke of an active link,
+  // and a second cancel finds it gone.
+  assert.equal((await h.call('DELETE', `/api/pro/links/${waiting.id}`, PRO)).status, 200);
+  assert.equal((await h.call('DELETE', `/api/pro/links/${waiting.id}`, PRO)).status, 404);
+  assert.deepEqual((await h.call('GET', '/api/pro/athletes', PRO)).body, { athletes: [], pending: [] });
 });

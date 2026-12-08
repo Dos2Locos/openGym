@@ -3017,7 +3017,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">My athletes</span>
   </summary>
   <div class="ep-body">
-<p>The professional's portfolio: athletes with an active link, with the scopes each granted and since when. Names and scopes only, no training or health data, so it is not an access. Another professional's athletes are never in it. 403 unless the account carries the professional mark.</p>
+<p>The professional's portfolio: athletes with an active link, with the scopes each granted and since when, and apart from them the professional's own requests still waiting for the athlete (<code>pending</code>). Names, scopes and metadata only, no training or health data, so it is not an access. Another professional's athletes and requests are never in it. <code>healthStanding</code> is present only for an athlete who shares <code>health</code>: whether the consent still stands (an adult, and the current notice), never anything of what is in it. 403 unless the account carries the professional mark.</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 
 
@@ -3025,7 +3025,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <div class="ptab">
   <div class="prow rrow">
     <span class="r-code s2">200</span>
-    <span class="p-desc">The portfolio.<span class="r-sig">{ athletes: object[] }</span></span>
+    <span class="p-desc">The portfolio.<span class="r-sig">{ athletes: object[], pending: object[] }</span></span>
   </div>
   <div class="prow rrow">
     <span class="r-code s4">401</span>
@@ -3093,7 +3093,7 @@ main.api-main .lead { color: var(--fg-2); max-width: 58ch; margin: 14px 0 0; fon
     <span class="ep-sum">Break a link, or take back a request</span>
   </summary>
   <div class="ep-body">
-<p>Breaks one of the professional's own active links, or withdraws a request still waiting for the athlete. Access stops on the next request. A link that belongs to someone else and one that does not exist get the same 403. Audited (<code>pro.link.revoke</code>).</p>
+<p>Breaks one of the professional's own active links, or withdraws a request still waiting for the athlete (one listed under <code>pending</code> in <code>GET /api/pro/athletes</code>). Access stops on the next request. A link that belongs to someone else and one that does not exist get the same 403. Audited (<code>pro.link.revoke</code>).</p>
     <p class="ep-auth"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Requires a session: the cookie set at sign-in, or <code>Authorization: Bearer &lt;token&gt;</code> from mobile-app pairing.</span></p>
 <p class="ep-h">Query parameters</p><div class="ptab">
   <div class="prow">
