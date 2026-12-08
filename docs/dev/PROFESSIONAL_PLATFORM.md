@@ -32,7 +32,7 @@ estado `propuesta`:
 
 | ID | Cambio OpenSpec                  | Vía | Depende de                                        | Estado    |
 |----|----------------------------------|-----|---------------------------------------------------|-----------|
-| C1 | `console-catalogue-sections`     | B   | —                                                 | propuesta |
+| C1 | `console-catalogue-sections`     | B   | —                                                 | en curso  |
 | C2 | `instance-exercises`             | B   | C1 (decisión abierta: medios)                     | propuesta |
 | C3 | `console-student-roster`         | B   | —                                                 | propuesta |
 | C4 | `pro-codes-and-onboarding`       | B   | —                                                 | propuesta |
@@ -333,6 +333,22 @@ secciones según el rol, y la administración rehecha dentro de él.
 - Deja preparado el hueco de navegación para la sección profesional (B3/B4).
 - Funciona contra la API actual; no depende de B2.
 - Abierto: i18n de la consola (hoy la administración es solo en inglés por diseño).
+
+#### Área Catálogo de la consola (C1)
+
+Grupo de navegación propio, visible a admin y a profesional, entre Administración y Profesional.
+Ninguna de sus secciones es aterrizaje: un profesional que no es admin abre en Alumnos y un admin
+en Resumen.
+
+| Sección | Ruta | Qué hace | Quién |
+|---------|------|----------|-------|
+| Material | `#/console/equipment` | Tabla de todos los tipos (catálogo e instancia) con origen y nº de ejercicios que los usan; «Ver» abre Ejercicios filtrado. Alta, renombrado, traducción y borrado de los tipos de la instancia | admin y profesional; solo el admin resuelve propuestas, el profesional propone y ve las suyas |
+| Ejercicios | `#/console/exercises` | Catálogo ordenado por el nombre mostrado (sin números ni signos por delante), filtros por grupo y material, búsqueda, contador y páginas de 50, con filtros y página en la URL | admin y profesional |
+| Ficha | `#/console/exercises/<id>` | Solo lectura (gif, grupo, músculos, material propio) más las necesidades extra editables con chips en la propia ficha | admin y profesional editan las necesidades |
+
+Sin rutas de API nuevas: usa `GET /api/admin/equipment`, `.../types`, `.../needs` y
+`POST /api/equipment/proposals`. `EquipmentManager` queda solo para Ajustes en un dispositivo sin
+servidor. Crear y editar ejercicios es `instance-exercises` (C2), que se apoya en esta ruta.
 
 ### B2 · `server-modules-postgres`
 
