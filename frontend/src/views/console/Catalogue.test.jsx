@@ -233,6 +233,15 @@ describe('Exercises', () => {
     expect(last.querySelector('.con-pager').textContent).toContain('Page 2 of 2')
   })
 
+  it('repeats the pager above the list and moves focus to the count after paging', async () => {
+    const page = open('/console/exercises?bp=chest&eq=dumbbell')
+    await settle()
+    expect(page.querySelectorAll('.con-pager')).toHaveLength(2)
+    expect(page.querySelector('.con-pager.top').nextElementSibling.className).toBe('con-exlist')
+    await act(async () => { button(page.querySelector('.con-pager.top'), 'Next').click() })
+    expect(document.activeElement).toBe(page.querySelector('.con-count'))
+  })
+
   it('an exercise needing an added type is found under that gear', async () => {
     const page = open('/console/exercises?eq=x-step')
     await settle()

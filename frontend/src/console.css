@@ -65,6 +65,8 @@ body.in-console{font-size:15px}
 .con-ph-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .con-ph-back{margin-top:-2px}
 @media (max-width:899px){.con-ph h1{font-size:22px}}
+/* phone: the Back button sits above the title instead of squeezing it */
+@media (max-width:599px){.con-ph>.btn{flex:none}.con-ph-t{flex:1 1 100%}}
 
 .con-panel{background:var(--surface);border-radius:var(--r-card);padding:16px 18px;margin-bottom:16px}
 .con-panel>h2{margin:0;font-size:16px;font-weight:600;letter-spacing:-.012em}
@@ -113,13 +115,14 @@ button.con-row{width:100%;text-align:start}
 .con .chip{text-transform:none}
 .con-table .icn{font-size:17px;vertical-align:middle}
 .con-select{
-  min-height:36px;padding:7px 34px 7px 12px;border-radius:var(--r-sm);border:0;
+  min-height:44px;padding:7px 34px 7px 12px;border-radius:var(--r-sm);border:0;
   background:var(--surface);color:var(--label);font-size:14px;appearance:none;-webkit-appearance:none;
   background-image:linear-gradient(45deg,transparent 50%,var(--label-2) 50%),linear-gradient(135deg,var(--label-2) 50%,transparent 50%);
   background-position:calc(100% - 18px) 50%,calc(100% - 13px) 50%;background-size:5px 5px;background-repeat:no-repeat
 }
 [dir="rtl"] .con-select{padding:7px 12px 7px 34px;background-position:18px 50%,13px 50%}
 .con-count{font-size:13px;color:var(--label-2);margin:0 2px 8px}
+.con-count:focus{outline:0}
 
 /* --------------------------------------------------------------- table -- */
 .con-tablewrap{background:var(--surface);border-radius:var(--r-card);overflow:hidden}
@@ -360,6 +363,7 @@ button.con-row{width:100%;text-align:start}
 .con-exrow:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 @media (hover:hover){.con-exrow:hover .con-row-t{color:var(--acc)}}
 .con-pager{display:flex;align-items:center;justify-content:center;gap:14px;margin:4px 0 16px}
+.con-pager .btn{min-height:44px;min-width:88px}
 .con-addtype .input{flex:1 1 220px;max-width:340px}
 .con-exhero{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-start}
 .con-exhero img,.con-exhero video{width:240px;max-width:100%;border-radius:var(--r-sm);background:var(--surface-2)}

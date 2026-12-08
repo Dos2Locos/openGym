@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { t, exerciseNameOnly, getLang } from '../../lib/i18n.js'
 import { CATALOGUE, BODYPARTS, imgSrc, figureOf } from '../../lib/exercises.js'
@@ -33,7 +33,14 @@ export default function Exercises() {
   const view = paginate(all, page)
   const filtered = !!(q.trim() || bp || eq)
   const clear = () => setParams(new URLSearchParams(), { replace: true })
-  const go = p => set({ p: p > 1 ? String(p) : '' }, true)
+  const countRef = useRef(null)
+  // Paging moves focus to the count so a keyboard or screen-reader user lands at the top of the new page.
+  const go = p => { set({ p: p > 1 ? String(p) : '' }, true); countRef.current?.focus({ preventScroll: false }) }
+  const pager = pos => view.pages > 1 && <nav className={'con-pager ' + pos} aria-label={t('Pages')}>
+    <Button size="sm" disabled={view.page <= 1} onClick={() => go(view.page - 1)}>{t('Previous')}</Button>
+    <span className="con-count" style={{ margin: 0 }}>{t('Page {0} of {1}', view.page, view.pages)}</span>
+    <Button size="sm" disabled={view.page >= view.pages} onClick={() => go(view.page + 1)}>{t('Next')}</Button>
+  </nav>
 
   return <>
     <PageHeader title={t('Exercises')} sub={t('The exercise catalogue. Open one to see its muscles and add equipment it also needs.')} />
@@ -51,7 +58,7 @@ export default function Exercises() {
       </select>
     </div>
     {!data && !error && <Loading />}
-    <div className="con-count" role="status" aria-live="polite">
+    <div className="con-count" role="status" aria-live="polite" tabIndex={-1} ref={countRef}>
       {filtered
         ? t('{0} exercises · {1} filtered', CATALOGUE.length.toLocaleString(lang), all.length.toLocaleString(lang))
         : t('{0} exercises', CATALOGUE.length.toLocaleString(lang))}
@@ -60,6 +67,7 @@ export default function Exercises() {
       ? <EmptyState icon="magnifier" title={t('No exercises match.')}
           action={<Button onClick={clear}>{t('Clear filters')}</Button>}>{t('Try fewer filters or another word.')}</EmptyState>
       : <>
+        {pager('top')}
         <ul className="con-exlist">
           {view.rows.map(ex => <li key={ex.id}>
             <Link className="con-exrow" to={'/console/exercises/' + encodeURIComponent(ex.id) + (params.toString() ? '?' + params.toString() : '')}>
@@ -73,11 +81,7 @@ export default function Exercises() {
             </Link>
           </li>)}
         </ul>
-        {view.pages > 1 && <nav className="con-pager" aria-label={t('Pages')}>
-          <Button size="sm" disabled={view.page <= 1} onClick={() => go(view.page - 1)}>{t('Previous')}</Button>
-          <span className="con-count" style={{ margin: 0 }}>{t('Page {0} of {1}', view.page, view.pages)}</span>
-          <Button size="sm" disabled={view.page >= view.pages} onClick={() => go(view.page + 1)}>{t('Next')}</Button>
-        </nav>}
+        {pager('foot')}
       </>}
   </>
 }
