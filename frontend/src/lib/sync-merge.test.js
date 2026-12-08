@@ -996,3 +996,17 @@ describe('body measurements across devices (#82)', () => {
     expect(next.measurements[0].t).toBe(1000)
   })
 })
+
+describe('the console start settings travel with the account', () => {
+  it('the newer copy decides consoleStart and consoleHome, and an older document without them keeps the newer values', () => {
+    const phone = base({ _ts: 100, consoleStart: true, consoleHome: 'auto' })
+    const desk = base({ _ts: 200, consoleStart: false, consoleHome: 'admin' })
+    const m = mergeStates(phone, desk)
+    expect(m.consoleStart).toBe(false)
+    expect(m.consoleHome).toBe('admin')
+    const oldDoc = base({ _ts: 50 })
+    const m2 = mergeStates(oldDoc, desk)
+    expect(m2.consoleStart).toBe(false)
+    expect(m2.consoleHome).toBe('admin')
+  })
+})

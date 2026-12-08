@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEMO } from './lib/demo.js'
-import { startsInConsole } from './lib/console-landing.js'
+import { startsInConsole, consoleEntryHref, consoleStartOn } from './lib/console-landing.js'
 import { useDailyWebdav } from './lib/use-daily-webdav.js'
 import { offlineBuild } from './lib/build-caps.js'
 import { hideBoot } from './lib/boot.js'
@@ -431,9 +431,9 @@ function Shell() {
     let ss = null
     try { ss = globalThis.sessionStorage } catch { /* no storage: land there every time */ }
     if (!user) { try { ss?.removeItem(CONSOLE_LANDED) } catch {} return }
-    if (!startsInConsole({ user, setupDone, isGuest, pathname: loc.pathname, landed: !!ss?.getItem(CONSOLE_LANDED) })) return
+    if (!startsInConsole({ user, setupDone, isGuest, pathname: loc.pathname, landed: !!ss?.getItem(CONSOLE_LANDED), start: consoleStartOn(S) })) return
     try { ss?.setItem(CONSOLE_LANDED, '1') } catch {}
-    navigate('/console', { replace: true })
+    navigate(consoleEntryHref(user, S) || '/console', { replace: true })
   }, [user, setupDone, isGuest, loc.pathname])
   // The boot screen in index.html covers the start; it goes once there is something to show.
   useEffect(() => { if (ready || authed) hideBoot() }, [ready, authed])
