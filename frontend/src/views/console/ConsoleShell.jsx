@@ -44,8 +44,8 @@ function Nav({ sections, onPick }) {
     {AREAS.map(area => {
       const list = sections.filter(s => s.area === area.id)
       if (!list.length) return null
-      return <div key={area.id} className="con-nav-group">
-        <div className="con-nav-area">{area.label()}</div>
+      return <div key={area.id} className="con-nav-group" role="group" aria-labelledby={'con-area-' + area.id}>
+        <div className="con-nav-area" id={'con-area-' + area.id}>{area.label()}</div>
         {list.map(s => <NavLink key={s.id} to={sectionHref(s)} end={!s.path}
           className={({ isActive }) => 'con-nav-link' + (isActive ? ' on' : '')} onClick={onPick}>
           <Icon name={s.icon} /><span>{s.label()}</span>
@@ -69,11 +69,14 @@ export default function ConsoleShell() {
   const sections = visibleSections(ctx)
   const [menu, setMenu] = useState(false)
   const menuBtn = useRef(null)
+  const side = useRef(null)
 
   // The menu (narrow screens) closes on a pick, on a route change and on Escape.
   useEffect(() => { setMenu(false) }, [loc.pathname])
   useEffect(() => {
     if (!menu) return
+    // The menu opened: the keyboard starts at its first link (Escape and a pick give the focus back).
+    side.current?.querySelector('a, button')?.focus()
     const onKey = e => { if (e.key === 'Escape') { setMenu(false); menuBtn.current?.focus() } }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
@@ -91,9 +94,9 @@ export default function ConsoleShell() {
   const current = sectionOf(loc.pathname)
   return <ConsoleContext.Provider value={{ ...ctx, users: users.data?.users || null, meta: users.data, usersError: users.error, reloadUsers: users.reload }}>
     <div className={'con' + (menu ? ' menu-open' : '')}>
-      <aside className="con-side" id="con-side">
+      <aside className="con-side" id="con-side" ref={side}>
         <div className="con-brand"><Icon name="dumbbell" /><span>openGym</span></div>
-        <Nav sections={sections} onPick={() => setMenu(false)} />
+        <Nav sections={sections} onPick={() => { setMenu(false); menuBtn.current?.focus() }} />
         <button className="con-nav-link con-back" onClick={() => nav('/settings/account')}>
           <Icon name="chevronLeft" /><span>{t('Back to the app')}</span>
         </button>
@@ -102,7 +105,7 @@ export default function ConsoleShell() {
       <div className="con-main">
         <header className="con-top">
           <button ref={menuBtn} className="iconbtn" onClick={() => setMenu(m => !m)}
-            aria-label={t('Menu')} aria-expanded={menu} aria-controls="con-side"><Icon name="list" /></button>
+            aria-label={t('Menu')} aria-expanded={menu} aria-controls="con-side"><Icon name="menu" /></button>
           <div className="con-top-t">{current ? current.label() : t('Console')}</div>
         </header>
         <main className="con-body">

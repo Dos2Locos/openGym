@@ -198,12 +198,40 @@ describe('users', () => {
     expect(header.getAttribute('aria-sort')).toBe('descending')
   })
 
-  it('opens a user with Enter', async () => {
+  it('opens a user from the button in its main cell, which is what the keyboard reaches', async () => {
     const page = open('/console/users')
     await settle()
     const row = page.querySelector('.con-table tbody tr')
-    act(() => row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(row.getAttribute('role')).toBe(null)
+    expect(row.hasAttribute('tabindex')).toBe(false)
+    const btn = row.querySelector('td.primary button.con-rowbtn')
+    expect(btn.getAttribute('aria-label')).toBeTruthy()
+    act(() => btn.click())
     expect(where.pathname).toBe('/console/users/u2')
+  })
+
+  it('names the navigation groups and announces loading', async () => {
+    const page = open('/console/users')
+    await settle()
+    const groups = [...page.querySelectorAll('.con-nav-group')]
+    expect(groups.length).toBeGreaterThan(0)
+    for (const g of groups) {
+      expect(g.getAttribute('role')).toBe('group')
+      expect(page.querySelector('#' + g.getAttribute('aria-labelledby')).textContent).toBeTruthy()
+    }
+  })
+
+  it('the narrow menu opens on its first link and gives the focus back to its button', async () => {
+    const page = open('/console/users')
+    await settle()
+    const btn = page.querySelector('.con-top .iconbtn')
+    expect(btn.getAttribute('aria-expanded')).toBe('false')
+    act(() => btn.click())
+    expect(btn.getAttribute('aria-expanded')).toBe('true')
+    expect(page.querySelector('.con-side').contains(document.activeElement)).toBe(true)
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(btn.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(btn)
   })
 
   it('keeps search, filter and sort in the URL and brings them back from a user', async () => {

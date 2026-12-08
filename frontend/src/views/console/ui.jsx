@@ -44,7 +44,7 @@ export function ErrorState({ message, onRetry, stale }) {
   </div>
 }
 
-export const Loading = () => <div className="con-loading" aria-busy="true">{t('Loading…')}</div>
+export const Loading = () => <div className="con-loading" role="status" aria-busy="true">{t('Loading…')}</div>
 
 /**
  * A semantic table. Columns: { key, label, sort?, render(row), primary?, align?, narrow? }.
@@ -69,16 +69,20 @@ export function DataTable({ columns, rows, rowKey, onRowClick, rowLabel, sort, o
       </th>)}</tr>
     </thead>
     <tbody>
-      {rows.map(r => <tr key={rowKey(r)} className={rowClass?.(r) || ''}
-        {...(onRowClick ? {
-          tabIndex: 0, role: 'link', 'aria-label': rowLabel?.(r),
-          onClick: () => onRowClick(r),
-          onKeyDown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRowClick(r) } }
-        } : {})}>
-        {columns.map(c => <td key={c.key} data-label={c.primary ? undefined : c.label}
-          className={[c.primary ? 'primary' : '', c.align === 'end' ? 'end' : '', c.narrow === false ? 'wide-only' : ''].join(' ').trim() || undefined}>
-          {c.render ? c.render(r) : r[c.key]}
-        </td>)}
+      {rows.map(r => <tr key={rowKey(r)} className={[rowClass?.(r), onRowClick ? 'clickable' : ''].filter(Boolean).join(' ')}
+        onClick={onRowClick ? () => onRowClick(r) : undefined}>
+        {columns.map(c => {
+          const cell = c.render ? c.render(r) : r[c.key]
+          return <td key={c.key} data-label={c.primary ? undefined : c.label}
+            className={[c.primary ? 'primary' : '', c.align === 'end' ? 'end' : '', c.narrow === false ? 'wide-only' : ''].join(' ').trim() || undefined}>
+            {/* The row stays a row (a click anywhere on it opens it); the way in for the keyboard and
+                a screen reader is a real button in the main cell, named by rowLabel. */}
+            {onRowClick && c.primary
+              ? <button type="button" className="con-rowbtn" aria-label={rowLabel?.(r)}
+                  onClick={e => { e.stopPropagation(); onRowClick(r) }}>{cell}</button>
+              : cell}
+          </td>
+        })}
       </tr>)}
     </tbody>
   </table>
