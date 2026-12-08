@@ -226,6 +226,9 @@ const routes = {
     const link = await pro.getLink(req.params.id);
     if (!link || link.athleteId !== me.id) return json(res, 403, DENIED);
     if (link.status === 'revoked') return json(res, 404, { error: 'no such link' });
+    // `?pending=1`: the caller means a request still waiting. If the athlete accepted it meanwhile
+    // this must not break the live link by surprise: 404, and the caller reloads.
+    if (new URL(req.url, 'http://x').searchParams.get('pending') === '1' && link.status !== 'pending') return json(res, 404, { error: 'no such link' });
     const done = await pro.revoke(link.id, me.id);
     if (!done) return json(res, 404, { error: 'no such link' });
     audit(req, link.status === 'pending' ? 'pro.link.decline' : 'pro.link.revoke', { user: me, target: userById(link.professionalId) || { id: link.professionalId } });
@@ -345,6 +348,9 @@ const routes = {
     const link = await pro.getLink(req.params.id);
     if (!link || link.professionalId !== me.id) return deny(req, res, me, 'no-link');
     if (link.status === 'revoked') return json(res, 404, { error: 'no such link' });
+    // `?pending=1`: the caller means a request still waiting. If the athlete accepted it meanwhile
+    // this must not break the live link by surprise: 404, and the caller reloads.
+    if (new URL(req.url, 'http://x').searchParams.get('pending') === '1' && link.status !== 'pending') return json(res, 404, { error: 'no such link' });
     const done = link.status === 'pending' ? await pro.withdrawPending(link.id) : await pro.revoke(link.id, me.id);
     if (!done) return json(res, 404, { error: 'no such link' });
     audit(req, 'pro.link.revoke', { user: me, target: userById(link.athleteId) || { id: link.athleteId }, msg: link.status === 'pending' ? 'pending' : '' });

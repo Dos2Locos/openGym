@@ -190,9 +190,13 @@ test('taking back a pending request: only the one who owns it, and a 404 once it
   assert.deepEqual([foreign.status, foreign.raw], [missing.status, missing.raw]);
   assert.equal(foreign.status, 403);
   assert.equal((await h.call('PATCH', `/api/me/pro/links/${waiting.id}`, ATH2, { scopes: ['training'] })).status, 200);
-  // The list the professional had still showed it pending: cancelling is now a plain revoke of an active link,
-  // and a second cancel finds it gone.
-  assert.equal((await h.call('DELETE', `/api/pro/links/${waiting.id}`, PRO)).status, 200);
+  // The list the professional had still showed it pending: cancelling "a pending request" now finds a
+  // live link and must not break it.
+  assert.equal((await h.call('DELETE', `/api/pro/links/${waiting.id}?pending=1`, PRO)).status, 404);
+  assert.equal((await h.links()).find(l => l.id === waiting.id).status, 'active', 'the live link is untouched');
+  assert.equal((await h.call('DELETE', `/api/pro/links/${waiting.id}`, PRO)).status, 200, 'without the flag it is the usual break');
   assert.equal((await h.call('DELETE', `/api/pro/links/${waiting.id}`, PRO)).status, 404);
   assert.deepEqual((await h.call('GET', '/api/pro/athletes', PRO)).body, { athletes: [], pending: [] });
+  const again = await h.link(PRO, ATH2);
+  assert.equal((await h.call('DELETE', `/api/pro/links/${again.id}?pending=1`, PRO)).status, 200, 'a request still waiting is withdrawn');
 });

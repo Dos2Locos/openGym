@@ -2437,6 +2437,7 @@ paths:
         next request. Audited (`pro.link.decline` for a request, `pro.link.revoke` for a live link).
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: pending, in: query, required: false, schema: { type: string, enum: ['1'] }, description: "With `1` the call only withdraws a request still waiting: if the athlete has accepted it meanwhile the answer is 404 and the live link is left alone." }
       responses:
         '200':
           description: Ended.
