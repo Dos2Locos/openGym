@@ -9,26 +9,28 @@
 //
 // Logged weights stay the total on the bar (or the added load). Everything here is display.
 
-import { EXIDX } from './exercises.js'
-import { usesBar, defaultBarWeight } from './bar.js'
+import { exerciseOf as exOf } from './exercises.js'
+import { usesBar, barTypeWeight } from './bar.js'
 import { isBw } from './history.js'
 import { weightIncrement } from './progression.js'
 import { ownedWeightsFor, ownedFloor } from './dumbbells.js'
 
-/** The plate sizes the inventory editor lists, heaviest first, per unit. */
+/** The plate sizes the inventory editor lists, heaviest first, per unit. The kg list has the
+ *  2, 1.5 and 1 kg change plates of gyms that stock whole and half kilos (#510, Discord "1 kg /
+ *  2 kg discs"), and the lb list the 1 lb and 0.5 lb fractional plates. */
 export const PLATE_SIZES = {
-  kg: [25, 20, 15, 10, 5, 2.5, 1.25, 0.5],
-  lb: [45, 35, 25, 15, 10, 5, 2.5, 1.25],
+  kg: [25, 20, 15, 10, 5, 2.5, 2, 1.5, 1.25, 1, 0.5],
+  lb: [45, 35, 25, 15, 10, 5, 2.5, 1.25, 1, 0.5],
 }
-/** Sizes a gym without an inventory of its own is assumed NOT to have. */
-const UNCOMMON = { kg: new Set([0.5]), lb: new Set([15, 1.25]) }
+/** Sizes a gym without an inventory of its own is assumed NOT to have: the standard set, the
+ *  one every profile had before, stays exactly what it was. */
+const UNCOMMON = { kg: new Set([2, 1.5, 1, 0.5]), lb: new Set([15, 1.25, 1, 0.5]) }
 /** Pairs of each size the default inventory holds — plenty, the way a rack is. */
 export const DEFAULT_PAIRS = 6
 
 /** Equipment that loads a single stack rather than two sides of a bar. */
 const SINGLE_EQ = new Set(['weighted', 'sled machine'])
 
-const exOf = exOrId => (typeof exOrId === 'string' ? EXIDX[exOrId] : exOrId)
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : Number(v) || 0)
 const unitOf = S => (S?.unit === 'lb' ? 'lb' : 'kg')
 
@@ -40,19 +42,9 @@ const unitOf = S => (S?.unit === 'lb' ? 'lb' : 'kg')
 // of coming back from it (lib/sync-merge.js keeps whichever side set a key last).
 
 /** The sizes of a stored plate list with their counts, `_ts` and junk keys left out. */
-// Keys are read back as the sizes they name, to the hundredth: "7.50" and "7.5" (an import, a
-// hand-edited backup) are one size, holding the larger count, never two that add up.
-const sizesOf = entry => {
-  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return []
-  const out = new Map()
-  for (const [k, v] of Object.entries(entry)) {
-    const w = Math.round(num(k) * 100 + 1e-7) / 100
-    if (!(w > 0)) continue
-    const key = String(w)
-    out.set(key, Math.max(num(out.get(key)), num(v)))
-  }
-  return [...out]
-}
+const sizesOf = entry => (entry && typeof entry === 'object' && !Array.isArray(entry)
+  ? Object.entries(entry).filter(([k]) => num(k) > 0)
+  : [])
 
 /** Whether this profile counts its own plates for its unit, rather than loading the standard set. */
 export const ownsPlates = S => sizesOf(S?.plates?.[unitOf(S)]).length > 0
@@ -90,54 +82,40 @@ export function withPlatePairs(S, w, n, now = Date.now()) {
   return { ...(S?.plates || {}), [unit]: { ...list, _ts: now } }
 }
 
-/** The heaviest plate a weight field accepts, exclusive. */
-export const PLATE_MAX = 1000
-
-/** A typed plate weight as stored: a number above 0 and below PLATE_MAX, to the hundredth; else null. */
-export function cleanPlateWeight(v) {
-  const w = typeof v === 'string' ? Number(v.replace(',', '.')) : Number(v)
-  if (!Number.isFinite(w)) return null
-  // Rounded first, checked after: 999.995 rounds to 1000, which is over the limit.
-  const r = Math.round(w * 100 + 1e-7) / 100   // 1.255 × 100 is 125.4999… in floating point
-  return r > 0 && r < PLATE_MAX ? r : null
-}
-
 /**
- * Every size the inventory sheet lists, heaviest first: each standard size of the unit — always
- * there, at 0 pairs when not owned, so it can be counted in — plus the sizes added by hand, which
- * stay listed (even at 0 pairs) until removed. `custom` marks the added ones: only they can go.
+ * The sizes the inventory editor lists for this profile's unit, heaviest first: the usual ones,
+ * plus any size of its own (#886: a gym with 3 and 4 kg plates, 0.25 kg micro plates).
  */
 export function plateSizesFor(S) {
   const unit = unitOf(S)
-  const counts = new Map(ownsPlates(S)
-    ? sizesOf(S.plates[unit]).map(([k, v]) => [num(k), Math.max(0, Math.floor(num(v)))]).filter(([w]) => w > 0)
-    : inventoryFor(S).map(p => [p.w, p.n]))
-  const standard = new Set(PLATE_SIZES[unit])
-  const out = PLATE_SIZES[unit].map(w => ({ w, n: counts.get(w) || 0, custom: false }))
-  for (const [w, n] of counts) if (!standard.has(w)) out.push({ w, n, custom: true })
-  return out.sort((a, b) => b.w - a.w)
+  const own = sizesOf(S?.plates?.[unit]).map(([k]) => num(k))
+  return [...new Set([...PLATE_SIZES[unit], ...own])].sort((a, b) => b - a)
 }
 
-/** The profile's own list for its unit as { size: pairs }, the standard set copied in first. */
-const ownList = S => (ownsPlates(S)
-  ? Object.fromEntries(sizesOf(S.plates[unitOf(S)]))
-  : Object.fromEntries(inventoryFor(S).map(p => [p.w, p.n])))
-
-/** S.plates with a size added at one pair, stamped; unchanged (same object) when it is already there or not a weight. */
-export function withPlateSize(S, w, now = Date.now()) {
-  const size = cleanPlateWeight(w)
-  if (size === null) return S?.plates || {}
-  const list = ownList(S)
-  if (Object.keys(list).some(k => num(k) === size)) return S?.plates || {}
-  list[size] = 1
-  return { ...(S?.plates || {}), [unitOf(S)]: { ...list, _ts: now } }
+/** Whether a size is one a plate can be: positive, under 100, on the quarter grid the loader counts in. */
+export const isPlateSize = w => {
+  const n = num(w)
+  return n > 0 && n < 100 && Math.abs(n * Q - Math.round(n * Q)) < 1e-9
 }
 
-/** S.plates without size `w` in the profile's unit, stamped. */
+/** Whether `w` is one of the usual sizes for the profile's unit (a size of its own can be removed). */
+export const isStandardPlate = (S, w) => PLATE_SIZES[unitOf(S)].includes(num(w))
+
+/**
+ * S.plates without the size `w` for the profile's unit, stamped (#886). A usual size stays in the
+ * editor at 0 pairs; a size of its own leaves the list. The rest of the list is kept as it was, the
+ * standard set copied in first like withPlatePairs.
+ */
 export function withoutPlateSize(S, w, now = Date.now()) {
-  const list = ownList(S)
-  for (const k of Object.keys(list)) if (num(k) === num(w)) delete list[k]
-  return { ...(S?.plates || {}), [unitOf(S)]: { ...list, _ts: now } }
+  const unit = unitOf(S)
+  const list = ownsPlates(S)
+    ? Object.fromEntries(sizesOf(S.plates[unit]))
+    : Object.fromEntries(inventoryFor(S).map(p => [p.w, p.n]))
+  if (isStandardPlate(S, w)) list[num(w)] = 0
+  else for (const k of Object.keys(list)) if (num(k) === num(w)) delete list[k]
+  // Nothing left at all would read as "the standard set" again; keep one zero so it stays "none".
+  if (!Object.keys(list).length) list[PLATE_SIZES[unit][0]] = 0
+  return { ...(S?.plates || {}), [unit]: { ...list, _ts: now } }
 }
 
 /** S.plates with the profile's unit back on the standard set: a stamped list with no sizes. */
@@ -160,12 +138,9 @@ export const withLoadKind = (map, exId, kind, now = Date.now()) =>
 /** The count of one size in this profile's inventory (0 when it has none). */
 export const pairsOf = (S, w) => inventoryFor(S).find(p => p.w === w)?.n || 0
 
-// Everything is done in whole steps of the finest size the inventory needs: quarter-units for the
-// usual plates, so 1.25 and 2.5 stay exact integers and the search stays small; twentieths or
-// hundredths only for an inventory with sizes like 0.1 kg or 2.2 lb.
-const SCALES = [4, 20, 100]
-const fits = (w, Q) => Math.abs(w * Q - Math.round(w * Q)) < 1e-6
-const scaleFor = items => SCALES.find(Q => items.every(p => fits(p.w, Q))) || 100
+// Everything is done in quarter-units so 1.25 and 2.5 stay exact integers.
+const Q = 4
+const q = w => Math.round(w * Q)
 
 /**
  * Plates for `weight`, from `inv` ([{ w, n }], heaviest first). Heaviest-first greedy when that
@@ -174,33 +149,11 @@ const scaleFor = items => SCALES.find(Q => items.every(p => fits(p.w, Q))) || 10
  * heavier plates on ties. When nothing hits it, the closest load BELOW and what is missing.
  *   → { plates: [w, …] heaviest first, missing: number }   (missing 0 = exact)
  */
-// The same stack is asked for again on every render of a workout card: answers are kept, keyed
-// by the inventory and the weight, a few hundred of them.
-const stackCache = new Map()
-const STACK_CACHE_MAX = 500
-// Above this many steps the exact search is skipped and the heaviest-first load stands: a fine
-// scale (microplates) with a large rack and a heavy target would otherwise take tens of ms per
-// row. The standard sets never come near it (plates-parity.test.js).
-const SEARCH_BUDGET = 400000
-
 export function plateStack(weight, inv) {
-  const key = num(weight) + '|' + (inv || []).map(p => p.w + 'x' + p.n).join(',')
-  const hit = stackCache.get(key)
-  if (hit) return { plates: [...hit.plates], missing: hit.missing }
-  const res = searchStack(weight, inv)
-  if (stackCache.size >= STACK_CACHE_MAX) stackCache.delete(stackCache.keys().next().value)
-  stackCache.set(key, res)
-  return { plates: [...res.plates], missing: res.missing }
-}
-
-function searchStack(weight, inv) {
   const requested = Math.max(0, num(weight))
-  const items = (inv || []).filter(p => p.w > 0 && p.n > 0).sort((a, b) => b.w - a.w)
-  const Q = scaleFor(items)
-  const q = w => Math.round(w * Q)
-  // A hair of tolerance: 70.3 × 100 is 7029.999… in floating point, and the plate is not missing.
-  const target = Math.floor(requested * Q + 1e-6)
+  const target = Math.floor(requested * Q)
   if (target === 0) return { plates: [], missing: requested }
+  const items = (inv || []).filter(p => p.w > 0 && p.n > 0).sort((a, b) => b.w - a.w)
   // 1. greedy
   const greedy = []
   let left = target
@@ -213,19 +166,14 @@ function searchStack(weight, inv) {
   // missing. The search below would only find that again, with a table as long as the target:
   // a typo like 9999 in a weight field built it on every keystroke.
   const all = items.reduce((sum, p) => sum + q(p.w) * p.n, 0)
-  if (left === 0 || target >= all) return { plates: greedy, missing: Math.max(0, requested - (target - left) / Q) }
-  // No more of a size than fits under the target is ever worth trying.
-  const caps = items.map(p => Math.min(p.n, Math.floor(target / q(p.w))))
-  if ((target + 1) * caps.reduce((a, c) => a + c + 1, 0) > SEARCH_BUDGET) {
-    return { plates: greedy, missing: Math.max(0, requested - (target - left) / Q) }
-  }
+  if (left === 0 || target >= all) return { plates: greedy, missing: requested - (target - left) / Q }
   // 2. exact fit with the fewest plates: f[i][s] = min plates using sizes i.. to make s
   const n = items.length
   const INF = 1e9
   const f = Array.from({ length: n + 1 }, () => new Int32Array(target + 1).fill(INF))
   f[n][0] = 0
   for (let i = n - 1; i >= 0; i--) {
-    const unit = q(items[i].w), cap = caps[i]
+    const unit = q(items[i].w), cap = items[i].n
     for (let s = 0; s <= target; s++) {
       let best = f[i + 1][s]
       for (let k = 1; k <= cap && k * unit <= s; k++) {
@@ -241,7 +189,7 @@ function searchStack(weight, inv) {
   const plates = []
   let s = sum
   for (let i = 0; i < n; i++) {
-    const unit = q(items[i].w), cap = caps[i]
+    const unit = q(items[i].w), cap = items[i].n
     // Largest k that still leaves an optimal remainder → heavier plates on ties.
     for (let k = Math.min(cap, Math.floor(s / unit)); k >= 0; k--) {
       if (f[i + 1][s - k * unit] + k === f[i][s]) {
@@ -251,7 +199,7 @@ function searchStack(weight, inv) {
       }
     }
   }
-  return { plates, missing: Math.max(0, requested - sum / Q) }
+  return { plates, missing: requested - sum / Q }
 }
 
 /**
@@ -290,15 +238,15 @@ export function loadKindFor(S, cfgOrId) {
 
 /**
  * The weight that is there before any plate goes on, in the profile unit: the bar for bar
- * exercises (S.barWeights override, 0 = "no bar", else the type's default), the explicit
- * override for anything else (a sled's own weight), 0 otherwise.
+ * exercises (S.barWeights override, 0 = "no bar", else your bar for the type in S.barDefaults,
+ * else the built-in), the explicit override for anything else (a sled's own weight), 0 otherwise.
  */
 export function baseWeightFor(S, exOrId) {
   const ex = exOf(exOrId)
   if (!ex) return 0
   const own = S?.barWeights?.[ex.id]
   if (typeof own === 'number' && own >= 0) return own
-  return defaultBarWeight(ex.eq, S?.unit) ?? 0
+  return barTypeWeight(S, ex.eq) ?? 0
 }
 
 /**
@@ -312,7 +260,9 @@ export function rowLoad(kind, weight, base, inv) {
   const w = num(weight)
   if (!(w > 0)) return null
   const b = Math.max(0, num(base))
-  if (w <= b) return { kind, barOnly: true, perSide: 0, plates: [], missing: 0 }
+  // Under the bar is not "bar only": a weight no bar this heavy can show, which usually means the
+  // log counts the plates without the bar (Discord, 2026-11-04). `bar` names it for the line.
+  if (w <= b) return { kind, barOnly: true, ...(w < b ? { underBar: true, bar: b } : {}), perSide: 0, plates: [], missing: 0 }
   const perSide = Math.round(((w - b) / (kind === 'pairs' ? 2 : 1)) * 100) / 100
   // The inventory counts pairs. A bar takes one plate of a pair per side; a single stack can
   // take both, so one pair of 20s is two 20s on a sled, not one.
@@ -323,7 +273,7 @@ export function rowLoad(kind, weight, base, inv) {
 
 /** Two rows load the same when their stacks match, both are (or are not) bar-only, and the same amount is missing. */
 export const sameLoad = (a, b) =>
-  !!a && !!b && a.barOnly === b.barOnly && a.missing === b.missing
+  !!a && !!b && a.barOnly === b.barOnly && !!a.underBar === !!b.underBar && a.missing === b.missing
   && a.plates.length === b.plates.length && a.plates.every((w, i) => w === b.plates[i])
 
 /**
