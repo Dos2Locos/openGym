@@ -25,10 +25,9 @@ body.in-console{font-size:15px}
   color:var(--label);font-size:14.5px;text-align:start;transition:background var(--fast)
 }
 .con-nav-link .icn{font-size:17px;color:var(--label-2);flex:none}
-/* the open section: label colour (never accent text on its own tint: 1.84:1 in the light theme), the
-   accent in the icon and in a 3px bar */
-.con-nav-link.on{background:var(--acc-soft);color:var(--label);font-weight:600;box-shadow:inset 3px 0 0 var(--acc)}
-[dir="rtl"] .con-nav-link.on{box-shadow:inset -3px 0 0 var(--acc)}
+/* the open section: label colour on the accent tint (accent text on its own tint is 1.84:1 in the
+   light theme) and the accent in the icon; no side bar */
+.con-nav-link.on{background:var(--acc-soft);color:var(--label);font-weight:600}
 .con-nav-link.on .icn{color:var(--acc-ink)}
 .con-back{margin-top:16px;color:var(--label-2)}
 @media (hover:hover){.con-nav-link:not(.on):hover{background:var(--surface)}}
