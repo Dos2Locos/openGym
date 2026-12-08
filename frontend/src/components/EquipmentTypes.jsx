@@ -119,7 +119,7 @@ export function EquipmentManager({ inst, ops, tr = t }) {
   return <>
     <div className="muted small" style={{ margin: '4px 0 4px' }}>{tr('Equipment')}</div>
     <div className="dim small" style={{ marginBottom: 8 }}>{tr('{0} equipment types', CATALOGUE_KIT.length)}</div>
-    <div className="chips">
+    <div className="chips" style={{ flexWrap: 'wrap', overflow: 'visible' }}>
       {(showKit ? CATALOGUE_KIT : CATALOGUE_KIT.slice(0, 12)).map(k => <span key={k.id} className="chip nocap" title={tr('{0} exercises', k.n)}>
         {eqLabel(k.id, inst) + ' · ' + k.n}</span>)}
     </div>
