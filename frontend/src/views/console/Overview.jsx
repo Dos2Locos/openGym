@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { t } from '../../lib/i18n.js'
+import { Button } from '../../components/ui.jsx'
 import { fmtDur } from '../../lib/format.js'
 import { isActive } from '../../lib/console-users.js'
 import { useConsole } from './ConsoleShell.jsx'
@@ -19,7 +20,8 @@ export default function Overview() {
 
   return <>
     <PageHeader title={t('Overview')}
-      sub={users ? t('{0} users · {1} active this week', list.length, active) : null} />
+      sub={users ? t('{0} users · {1} active this week', list.length, active) : null}
+      actions={<Button size="sm" icon="reset" onClick={reloadUsers}>{t('Refresh')}</Button>} />
     {usersError && <ErrorState message={usersError} onRetry={reloadUsers} stale={!!users} />}
     {!users && !usersError && <Loading />}
     {users && <>

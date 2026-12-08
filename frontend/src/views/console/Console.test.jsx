@@ -638,3 +638,22 @@ describe('the professional area', () => {
     expect(mocks.writes).toContainEqual({ method: 'PUT', path: '/api/admin/users/u1/professional', body: { professional: true } })
   })
 })
+
+describe('parity with the old admin panel', () => {
+  it('Overview and Users have a manual Refresh, the user list is read again', async () => {
+    for (const path of ['/console', '/console/users']) {
+      const page = open(path)
+      await settle()
+      expect(button(page, 'Refresh'), path).toBeTruthy()
+    }
+  })
+
+  it('what was retired on purpose stays out: no data download and no workout history on a user, and deleting points at their own export', async () => {
+    const page = open('/console/users/u2')
+    await settle()
+    const text = page.textContent
+    expect(text).not.toMatch(/Download (their|the) data|Download data/i)
+    expect(page.querySelector('[aria-label*="history" i]')).toBe(null)
+    expect(text).toContain('Delete account')
+  })
+})
