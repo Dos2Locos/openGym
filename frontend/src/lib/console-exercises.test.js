@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { _setLangState, exerciseNameOnly, exerciseNameFor } from './i18n-core.js'
+import { CATALOGUE } from './exercises.js'
 import { sortKey, listExercises, paginate, usageByEquipment, PAGE_SIZE } from './console-exercises.js'
 
 const ex = (id, n, extra = {}) => ({ id, n, bp: 'chest', eq: 'barbell', ...extra })
@@ -41,9 +43,27 @@ describe('listExercises', () => {
     expect(listExercises({ exercises: all, nameOf: own, eq: 'dumbbell', locale: 'en' })).toHaveLength(2)
   })
   it('the text matches the shown name and the original English one', () => {
-    const es = e => ({ 4: 'press de banca' }[e.id] || e.n)
-    expect(names(listExercises({ exercises: all, nameOf: es, query: 'banca', locale: 'es' }))).toEqual(['bench press'])
-    expect(names(listExercises({ exercises: all, nameOf: es, query: 'bench', locale: 'es' }))).toEqual(['bench press'])
+    _setLangState('es', {}, null, { 4: 'press de banca con mancuernas' })
+    expect(names(listExercises({ exercises: all, query: 'banca', locale: 'es' }))).toEqual(['bench press'])
+    expect(names(listExercises({ exercises: all, query: 'bench', locale: 'es' }))).toEqual(['bench press'])
+  })
+  it('every word has to be in the exercise: a looser match does not get in', () => {
+    // The first version matched any letters in order, so "sentadilla" returned a sixth of the catalogue.
+    const r = listExercises({ exercises: CATALOGUE, query: 'curl', locale: 'en' })
+    expect(r.length).toBeGreaterThan(20)
+    expect(r.slice(0, 50).every(e => /curl/i.test(e.n))).toBe(true)
+  })
+  it('a typed word ranks the exercises named by it ahead of the rest', () => {
+    const r = listExercises({ exercises: CATALOGUE, query: 'squat', locale: 'en' })
+    expect(r.slice(0, 20).every(e => /squat/i.test(e.n))).toBe(true)
+    expect(r.length).toBeLessThan(CATALOGUE.length / 4)
+  })
+  it('with no text the list is by name, with text it is by relevance', () => {
+    const none = listExercises({ exercises: CATALOGUE, locale: 'en' })
+    expect(none).toHaveLength(CATALOGUE.length)
+    const found = listExercises({ exercises: CATALOGUE, query: 'bench press', locale: 'en' })
+    expect(found[0].n).toMatch(/bench press/)
+    expect(names(found)).not.toEqual([...names(found)].sort())
   })
   it('an exercise needing an instance type is found by that equipment', () => {
     const inst = { types: [{ id: 'x-step', name: 'Step' }], needs: { 3: ['x-step'] } }
@@ -54,6 +74,24 @@ describe('listExercises', () => {
   })
   it('an unknown locale falls back instead of throwing', () => {
     expect(listExercises({ exercises: all, nameOf: own, locale: 'not a locale' })).toHaveLength(5)
+  })
+})
+
+describe('one name per row', () => {
+  afterEach(() => _setLangState('en', {}, null, null))
+  const ex = { id: '4', n: 'bench press', bp: 'chest', eq: 'dumbbell' }
+  it('exerciseNameOnly never carries the English original in brackets', () => {
+    _setLangState('es', {}, null, { 4: 'press de banca' }, true, false)
+    expect(exerciseNameFor(ex)).toContain('(bench press)')
+    expect(exerciseNameOnly(ex)).toBe('press de banca')
+  })
+  it('an exercise with no translation keeps its English name, without brackets', () => {
+    _setLangState('es', {}, null, {}, true, false)
+    expect(exerciseNameOnly(ex)).toBe('bench press')
+  })
+  it('with English names only it is the English title', () => {
+    _setLangState('es', {}, null, { 4: 'press de banca' }, true, true)
+    expect(exerciseNameOnly(ex)).toBe('bench press')
   })
 })
 

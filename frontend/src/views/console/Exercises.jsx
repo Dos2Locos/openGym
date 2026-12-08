@@ -1,7 +1,8 @@
 import { useMemo } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { t, exerciseNameFor, getLang } from '../../lib/i18n.js'
-import { CATALOGUE, BODYPARTS } from '../../lib/exercises.js'
+import { t, exerciseNameOnly, getLang } from '../../lib/i18n.js'
+import { CATALOGUE, BODYPARTS, imgSrc, figureOf } from '../../lib/exercises.js'
+import { useStore } from '../../store/useStore.js'
 import { equipmentList, eqLabel } from '../../lib/equipment.js'
 import { listExercises, paginate } from '../../lib/console-exercises.js'
 import { Button, SearchField } from '../../components/ui.jsx'
@@ -25,6 +26,7 @@ export default function Exercises() {
     return n
   }, { replace: true })
 
+  const figure = figureOf(useStore(st => st.S))
   const inst = data ? { types: data.types, needs: data.needs } : null
   const lang = getLang()
   const all = useMemo(() => listExercises({ query: q, bp, eq, inst, locale: lang }), [q, bp, eq, data, lang])
@@ -61,8 +63,13 @@ export default function Exercises() {
         <ul className="con-exlist">
           {view.rows.map(ex => <li key={ex.id}>
             <Link className="con-exrow" to={'/console/exercises/' + encodeURIComponent(ex.id) + (params.toString() ? '?' + params.toString() : '')}>
-              <span className="con-row-t">{exerciseNameFor(ex)}</span>
-              <span className="con-row-s">{t(ex.bp)}{ex.eq ? ' · ' + eqLabel(ex.eq, inst) : ''}</span>
+              <img className="con-exthumb" src={imgSrc(ex, figure)} alt="" loading="lazy" decoding="async" draggable={false}
+                onError={e => { e.currentTarget.style.visibility = 'hidden' }} />
+              <span className="con-exrow-b">
+                <span className="con-row-t">{exerciseNameOnly(ex)}</span>
+                <span className="con-row-s">{t(ex.bp)}{ex.eq ? ' · ' + eqLabel(ex.eq, inst) : ''}
+                  {(data?.needs?.[ex.id] || []).map(id => <span key={id} className="con-extra">{'+ ' + eqLabel(id, inst)}</span>)}</span>
+              </span>
             </Link>
           </li>)}
         </ul>

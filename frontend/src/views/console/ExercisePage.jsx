@@ -1,7 +1,7 @@
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom'
 import { useStore } from '../../store/useStore.js'
 import { useUI } from '../../store/useUI.js'
-import { t, exerciseNameFor } from '../../lib/i18n.js'
+import { t, exerciseNameOnly } from '../../lib/i18n.js'
 import { EXIDX, smOf, gifSrc, imgSrc, figureOf, isVideoSrc } from '../../lib/exercises.js'
 import { eqLabel, needsOf, accessoriesOf } from '../../lib/equipment.js'
 import { Button } from '../../components/ui.jsx'
@@ -36,15 +36,15 @@ export default function ExercisePage() {
   const line = (label, vals) => <div className="con-kv"><dt>{label}</dt><dd>{vals.length ? vals.map(v => t(v)).join(' · ') : '–'}</dd></div>
 
   return <>
-    <PageHeader title={exerciseNameFor(ex)}
+    <PageHeader title={exerciseNameOnly(ex)}
       back={<Link className="btn sm" to={back}>{t('Back to exercises')}</Link>}
-      sub={ex.n !== exerciseNameFor(ex) ? ex.n : undefined} />
+      sub={ex.n.toLowerCase() !== exerciseNameOnly(ex).toLowerCase() ? ex.n : undefined} />
     {error && <ErrorState message={error} onRetry={load} stale={!!data} />}
     <section className="con-panel">
       <div className="con-exhero">
         {src && (isVideoSrc(src)
-          ? <video src={src} autoPlay loop muted playsInline aria-label={exerciseNameFor(ex)} />
-          : <img src={src} alt={exerciseNameFor(ex)} loading="lazy" />)}
+          ? <video src={src} autoPlay loop muted playsInline aria-label={exerciseNameOnly(ex)} />
+          : <img src={src} alt={exerciseNameOnly(ex)} loading="lazy" />)}
         <dl className="con-kvs">
           {line(t('Muscle group'), ex.bp ? [ex.bp] : [])}
           {line(t('Main muscles'), primaries)}

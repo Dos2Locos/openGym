@@ -224,7 +224,16 @@ export function _setDetails(newEnInstr, newEnDescs, newDescs, forLang = lang) {
 export const exerciseNameFor = ex => shownNameOf(ex) || exerciseOwnName(ex)
 
 /** The exercise's own name in the active language, whatever other name it is shown by. */
-export const exerciseOwnName = ex => {
+export const exerciseOwnName = ex => ownName(ex, true)
+
+/**
+ * The name in the active language and nothing else: no English original in brackets, whatever
+ * the "show English names" setting says. For a list that shows one name per row (the console),
+ * where the English title is searchable and sits on the exercise's own page instead.
+ */
+export const exerciseNameOnly = ex => shownNameOf(ex) || ownName(ex, false)
+
+const ownName = (ex, withEnglish) => {
   // A language that chose "English names only" sees the canonical catalogue title, not the
   // translation — and never the parenthetical either. Custom exercises keep their exact name.
   if (enOnly) return ex?.n || ''
@@ -237,7 +246,7 @@ export const exerciseOwnName = ex => {
   // this only ever differs from ordinary casing for languages with locale-specific rules
   // (e.g. Turkish dotless i), which does not include any language shipped here today.
   return translated.toLocaleLowerCase(lang) === ex.n.toLocaleLowerCase('en')
-      || !enParens
+      || !enParens || !withEnglish
     ? own
     : `${own} ${englishInParens(ex.n)}`
 }

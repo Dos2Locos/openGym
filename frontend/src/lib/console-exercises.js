@@ -1,5 +1,5 @@
-import { CATALOGUE, searchScore } from './exercises.js'
-import { exerciseNameFor, getLang } from './i18n-core.js'
+import { CATALOGUE, searchExercises } from './exercises.js'
+import { exerciseNameOnly, getLang } from './i18n-core.js'
 import { needsOf } from './equipment.js'
 
 // What the console's Exercises section shows and in which order (views/console/Exercises.jsx):
@@ -26,23 +26,20 @@ export function sortKey(name) {
 export const needsEquipment = (ex, eq, inst) => ex.eq === eq || needsOf(ex, inst).includes(eq)
 
 /**
- * The catalogue as the section lists it: filtered by muscle group (`bp`), equipment (`eq`) and
- * text (`query`, matched against the shown name and the original English one), ordered by the
- * shown name with the language's own collation.
+ * The catalogue as the section lists it: filtered by muscle group (`bp`) and equipment (`eq`),
+ * then, with a `query`, by the app's own search (every word has to be in the exercise, the
+ * shown name and the English one both count, typos only where nothing matches exactly) and in
+ * its order of relevance; with no query, ordered by the shown name with the language's own
+ * collation.
  */
 export function listExercises({
-  exercises = CATALOGUE, nameOf = exerciseNameFor, query = '', bp = '', eq = '', inst = null, locale = getLang()
+  exercises = CATALOGUE, nameOf = exerciseNameOnly, query = '', bp = '', eq = '', inst = null, locale = getLang()
 } = {}) {
-  const q = String(query || '').trim()
-  const rows = exercises.filter(ex => {
-    if (bp && ex.bp !== bp) return false
-    if (eq && !needsEquipment(ex, eq, inst)) return false
-    if (q && searchScore(ex, q) <= 0 && searchScore({ n: nameOf(ex) }, q) <= 0) return false
-    return true
-  })
+  const base = exercises.filter(ex => (!bp || ex.bp === bp) && (!eq || needsEquipment(ex, eq, inst)))
+  if (String(query || '').trim()) return searchExercises(base, query)
   let collator
   try { collator = new Intl.Collator(locale) } catch { collator = new Intl.Collator('en') }
-  const keyed = rows.map(ex => ({ ex, key: sortKey(nameOf(ex)) }))
+  const keyed = base.map(ex => ({ ex, key: sortKey(nameOf(ex)) }))
   keyed.sort((a, b) => collator.compare(a.key, b.key) || (a.ex.id < b.ex.id ? -1 : a.ex.id > b.ex.id ? 1 : 0))
   return keyed.map(x => x.ex)
 }

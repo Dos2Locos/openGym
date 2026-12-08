@@ -263,6 +263,23 @@ describe('Exercises', () => {
     expect(page.querySelectorAll('div[aria-pressed]')).toHaveLength(0)
   })
 
+  it('each row has a thumbnail that the name already describes, so it has no text of its own', async () => {
+    const page = open('/console/exercises')
+    await settle()
+    const imgs = [...page.querySelectorAll('.con-exlist .con-exthumb')]
+    expect(imgs).toHaveLength(50)
+    expect(imgs.every(i => i.getAttribute('alt') === '' && i.getAttribute('loading') === 'lazy')).toBe(true)
+  })
+
+  it('a row shows the gear this instance added to that exercise', async () => {
+    const page = open('/console/exercises?eq=x-step')
+    await settle()
+    expect(page.querySelector('.con-exlist .con-extra').textContent).toBe('+ Step')
+    const none = open('/console/exercises?bp=chest')
+    await settle()
+    expect(none.querySelectorAll('.con-exlist .con-extra')).toHaveLength(0)
+  })
+
   it('a professional opens it with no /api/admin/users call', async () => {
     mocks.store.user = PRO
     const page = open('/console/exercises')
