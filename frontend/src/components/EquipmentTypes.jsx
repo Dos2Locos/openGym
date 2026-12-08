@@ -1,9 +1,9 @@
 // Equipment types an instance adds to the catalogue (lib/instance-equipment.js, api/equipment.js).
 //
 //   EquipmentManager      the list, renaming, deleting, and the extra kit catalogue exercises need.
-//                         One UI for two owners: the console's Equipment section
-//                         (views/console/Equipment.jsx) saving through the API, and a device with
-//                         no server saving to its own list. Labels come in through `tr`.
+//                         The Settings sheet of a device with no server, saving to its own list.
+//                         The console no longer uses it (views/console/Material.jsx does the
+//                         work on a desktop page); it shares the translations editor below.
 //   ProposeEquipmentRows  Settings → Equipment, signed in: propose a type, see what became of it.
 //   LocalEquipmentRow     Settings → Equipment, no server: the device's own list.
 import { useEffect, useRef, useState } from 'react'
@@ -25,7 +25,7 @@ const PENDING_MAX = 10
 const errStyle = { color: 'var(--red)', marginTop: 8 }
 
 
-function errorText(code, tr) {
+export function errorText(code, tr = t) {
   if (code === 'name') return tr('Use 1 to {0} characters.', NAME_MAX)
   if (code === 'exists') return tr('That equipment type already exists.')
   if (code === 'lang') return tr('Couldn’t save. Try again.')
@@ -37,6 +37,8 @@ function errorText(code, tr) {
    'exists', other). */
 
 // How many of the app's languages a type has a name in.
+export const coverage = type => NAME_LANGS.filter(l => type.names?.[l]).length
+
 // What the catalogue itself has: every equipment value with how many exercises use it, the
 // accessories (bench, pull-up bar…) counted by the exercises that need them. Computed once.
 const CATALOGUE_KIT = (() => {
@@ -50,11 +52,9 @@ const CATALOGUE_KIT = (() => {
 const BROWSE = 30
 const byName = (a, b) => (a.n < b.n ? -1 : a.n > b.n ? 1 : 0)
 
-const coverage = type => NAME_LANGS.filter(l => type.names?.[l]).length
-
 /* A type's name in every language of the app, so whoever reads it in theirs sees it in theirs.
    The languages still missing come first and stand out: covering them all is the point. */
-function TranslationsEditor({ type, ops, tr, onDone }) {
+export function TranslationsEditor({ type, ops, tr = t, onDone }) {
   const [names, setNamesDraft] = useState(() => ({ ...(type.names || {}) }))
   const [err, setErr] = useState(null)
   const [order] = useState(() => [...NAME_LANGS].sort((a, b) => (!!type.names?.[a] - !!type.names?.[b])))

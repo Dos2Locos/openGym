@@ -63,7 +63,8 @@ export default function Users() {
 
   return <>
     <PageHeader title={t('Users')}
-      sub={t('Everyone with a profile on this instance. Open one to see the account and its actions.')} />
+      sub={t('Everyone with a profile on this instance. Open one to see the account and its actions.')}
+      actions={<Button size="sm" icon="reset" onClick={reloadUsers}>{t('Refresh')}</Button>} />
     {usersError && <ErrorState message={usersError} onRetry={reloadUsers} stale={!!users} />}
     <div className="con-toolbar">
       <SearchField value={q} placeholder={t('Search by name or e-mail')} aria-label={t('Search users')}

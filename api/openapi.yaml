@@ -2437,6 +2437,7 @@ paths:
         next request. Audited (`pro.link.decline` for a request, `pro.link.revoke` for a live link).
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: pending, in: query, required: false, schema: { type: string, enum: ['1'] }, description: "With `1` the call only withdraws a request still waiting: if the athlete has accepted it meanwhile the answer is 404 and the live link is left alone." }
       responses:
         '200':
           description: Ended.
@@ -2573,9 +2574,12 @@ paths:
       summary: My athletes
       description: |
         The professional's portfolio: athletes with an active link, with the scopes each granted
-        and since when. Names and scopes only, no training or health data, so it is not an
-        access. Another professional's athletes are never in it. 403 unless the account carries
-        the professional mark.
+        and since when, and apart from them the professional's own requests still waiting for the
+        athlete (`pending`). Names, scopes and metadata only, no training or health data, so it is
+        not an access. Another professional's athletes and requests are never in it.
+        `healthStanding` is present only for an athlete who shares `health`: whether the consent
+        still stands (an adult, and the current notice), never anything of what is in it. 403
+        unless the account carries the professional mark.
       responses:
         '200':
           description: The portfolio.
@@ -2590,9 +2594,22 @@ paths:
                       type: object
                       properties:
                         linkId: { type: string }
+                        status: { type: string, const: active }
                         athlete: { type: object, properties: { id: { type: string }, name: { type: string } } }
                         scopes: { type: array, items: { type: string, enum: [training, health] } }
                         since: { type: string, description: When the athlete consented. }
+                        healthStanding: { type: boolean, description: Only with the `health` scope. Whether the health consent still stands. }
+                  pending:
+                    type: array
+                    description: The professional's own requests the athlete has not answered yet.
+                    items:
+                      type: object
+                      properties:
+                        linkId: { type: string }
+                        status: { type: string, const: pending }
+                        athlete: { type: object, properties: { id: { type: string }, name: { type: string } } }
+                        requestedBy: { type: string, description: Who asked for the link (admin, professional, athlete). }
+                        since: { type: string, description: When the request was made. }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { description: Not a professional., content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
@@ -2677,7 +2694,8 @@ paths:
       summary: Break a link, or take back a request
       description: |
         Breaks one of the professional's own active links, or withdraws a request still waiting
-        for the athlete. Access stops on the next request. A link that belongs to someone else
+        for the athlete (one listed under `pending` in `GET /api/pro/athletes`). Access stops on
+        the next request. A link that belongs to someone else
         and one that does not exist get the same 403. Audited (`pro.link.revoke`).
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }

@@ -52,7 +52,7 @@ export default function ProCodes() {
     { key: 'act', label: '', align: 'end', render: c => c.active && <Button size="sm" variant="danger" onClick={e => { e.stopPropagation(); revoke(c) }}>{t('Revoke')}</Button> }
   ]
   return <>
-    <PageHeader title={t('Codes')} sub={t('A code lets an athlete link with you. They choose what to share.')} />
+    <PageHeader title={t('Link codes')} sub={t('A code lets an athlete link with you. They choose what to share.')} />
     <section className="con-panel">
       <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'end' }}>
         <label>{t('Valid for (days)')}<input type="number" min="1" max="30" value={days} onChange={e => setDays(e.target.value)} /></label>

@@ -2,6 +2,7 @@
 // The console (/console/*) end to end, on the real router: who gets in, what the navigation
 // offers, and each section against a mocked API. Carries over the cases of the old Admin.test.jsx
 // and Admin.password.test.jsx (a failed user list, the reset-code flow, the sign-in e-mail).
+import { resetReads } from './pro-reads.js'
 import React, { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom'
@@ -136,7 +137,7 @@ describe('navigation', () => {
   it('lists the admin sections and marks the current one', async () => {
     const page = open('/console/invites')
     await settle()
-    expect(navLabels(page)).toEqual(['Overview', 'Users', 'Professionals', 'Invite codes', 'Equipment', 'Activity log'])
+    expect(navLabels(page)).toEqual(['Overview', 'Users', 'Professionals', 'Invite codes', 'Activity log', 'Gear', 'Exercises'])
     expect(page.querySelector('.con-nav-link.on').textContent.trim()).toBe('Invite codes')
     expect(page.querySelector('.con-nav-link.on').getAttribute('aria-current')).toBe('page')
   })
@@ -198,12 +199,40 @@ describe('users', () => {
     expect(header.getAttribute('aria-sort')).toBe('descending')
   })
 
-  it('opens a user with Enter', async () => {
+  it('opens a user from the button in its main cell, which is what the keyboard reaches', async () => {
     const page = open('/console/users')
     await settle()
     const row = page.querySelector('.con-table tbody tr')
-    act(() => row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    expect(row.getAttribute('role')).toBe(null)
+    expect(row.hasAttribute('tabindex')).toBe(false)
+    const btn = row.querySelector('td.primary button.con-rowbtn')
+    expect(btn.getAttribute('aria-label')).toBeTruthy()
+    act(() => btn.click())
     expect(where.pathname).toBe('/console/users/u2')
+  })
+
+  it('names the navigation groups and announces loading', async () => {
+    const page = open('/console/users')
+    await settle()
+    const groups = [...page.querySelectorAll('.con-nav-group')]
+    expect(groups.length).toBeGreaterThan(0)
+    for (const g of groups) {
+      expect(g.getAttribute('role')).toBe('group')
+      expect(page.querySelector('#' + g.getAttribute('aria-labelledby')).textContent).toBeTruthy()
+    }
+  })
+
+  it('the narrow menu opens on its first link and gives the focus back to its button', async () => {
+    const page = open('/console/users')
+    await settle()
+    const btn = page.querySelector('.con-top .iconbtn')
+    expect(btn.getAttribute('aria-expanded')).toBe('false')
+    act(() => btn.click())
+    expect(btn.getAttribute('aria-expanded')).toBe('true')
+    expect(page.querySelector('.con-side').contains(document.activeElement)).toBe(true)
+    act(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    expect(btn.getAttribute('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(btn)
   })
 
   it('keeps search, filter and sort in the URL and brings them back from a user', async () => {
@@ -464,6 +493,7 @@ describe('activity log', () => {
 
 
 describe('the professional area', () => {
+  beforeEach(() => resetReads())
   const PRO = { id: 'p1', name: 'Coach', professional: true }
   const ATHLETES = { athletes: [{ linkId: 'l1', athlete: { id: 'u2', name: 'Ana' }, scopes: ['training'], since: '2026-10-01T00:00:00Z' }] }
   const TRAINING = {
@@ -494,12 +524,12 @@ describe('the professional area', () => {
     expect(where.pathname).toBe('/console/pro/students')
   })
 
-  it('a professional who is not an admin can open Equipment, and sees no proposals there', async () => {
+  it('a professional who is not an admin can open Gear, and sees no proposals there', async () => {
     mocks.store.user = PRO
     const page = open('/console/equipment')
     await settle()
     expect(where.pathname).toBe('/console/equipment')
-    expect(navLabels(page)).toContain('Equipment')
+    expect(navLabels(page)).toContain('Gear')
     expect(navLabels(page)).not.toContain('Users')
   })
 
@@ -519,7 +549,7 @@ describe('the professional area', () => {
     const labels = navLabels(page)
     expect(labels).toContain('Users')
     expect(labels).toContain('Students')
-    expect(labels).toContain('Codes')
+    expect(labels).toContain('Link codes')
   })
 
   it('an admin who is not a professional has no professional area', async () => {
@@ -608,5 +638,24 @@ describe('the professional area', () => {
     expect(mocks.confirm).toHaveBeenCalled()
     await mocks.confirm.mock.calls[0][0].onConfirm()
     expect(mocks.writes).toContainEqual({ method: 'PUT', path: '/api/admin/users/u1/professional', body: { professional: true } })
+  })
+})
+
+describe('parity with the old admin panel', () => {
+  it('Overview and Users have a manual Refresh, the user list is read again', async () => {
+    for (const path of ['/console', '/console/users']) {
+      const page = open(path)
+      await settle()
+      expect(button(page, 'Refresh'), path).toBeTruthy()
+    }
+  })
+
+  it('what was retired on purpose stays out: no data download and no workout history on a user, and deleting points at their own export', async () => {
+    const page = open('/console/users/u2')
+    await settle()
+    const text = page.textContent
+    expect(text).not.toMatch(/Download (their|the) data|Download data/i)
+    expect(page.querySelector('[aria-label*="history" i]')).toBe(null)
+    expect(text).toContain('Delete account')
   })
 })

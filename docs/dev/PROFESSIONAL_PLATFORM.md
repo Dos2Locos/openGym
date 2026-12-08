@@ -18,10 +18,10 @@ Estado: `pendiente` → `propuesta` (cambio creado) → `en curso` → `hecha` (
 |----|------------------------------|-----|----------------|-----------|
 | B1 | `console-admin-redesign`     | B   | —              | hecha     |
 | B2 | `server-modules-postgres`    | B   | —              | hecha     |
-| A1 | `per-set-prescription`       | A   | —              | pendiente |
-| A2 | `rehab-self-managed`         | A   | (A1 recomend.) | pendiente |
+| A1 | `per-set-prescription`       | A   | —              | propuesta |
+| A2 | `rehab-self-managed`         | A   | (A1 recomend.) | propuesta |
 | B3 | `professional-roles-consent` | B   | B1, B2         | hecha     |
-| A3 | `phased-programmes`          | A   | A1, A2, #159   | pendiente |
+| A3 | `phased-programmes`          | A   | A1, A2, #159   | propuesta |
 | B4a| `pro-templates-assignments`  | B   | B3, A1         | pendiente |
 | B4b| `pro-shared-library`         | B   | B3, A1         | pendiente |
 | B4c| `pro-progress-dashboards`    | B   | B3, A2         | pendiente |
@@ -32,11 +32,11 @@ estado `propuesta`:
 
 | ID | Cambio OpenSpec                  | Vía | Depende de                                        | Estado    |
 |----|----------------------------------|-----|---------------------------------------------------|-----------|
-| C1 | `console-catalogue-sections`     | B   | —                                                 | propuesta |
+| C1 | `console-catalogue-sections`     | B   | —                                                 | en curso  |
 | C2 | `instance-exercises`             | B   | C1 (decisión abierta: medios)                     | propuesta |
-| C3 | `console-student-roster`         | B   | —                                                 | propuesta |
+| C3 | `console-student-roster`         | B   | —                                                 | en curso  |
 | C4 | `pro-codes-and-onboarding`       | B   | —                                                 | propuesta |
-| C5 | `console-landing-and-a11y`       | B   | (toca `sections.js`: aplicar tras C1)             | propuesta |
+| C5 | `console-landing-and-a11y`       | B   | (toca `sections.js`: aplicar tras C1)             | en curso  |
 | C6 | `athlete-compatible-exercises`   | B   | C1 y C2 blandas                                   | propuesta |
 | C7 | `pro-health-read`                | B   | —  (decide si A2 añade solo campos)               | propuesta |
 | C8 | `movement-restrictions`          | B   | C6, C7                                            | propuesta |
@@ -52,17 +52,127 @@ Tareas sueltas que no son un cambio:
 - [ ] Seguir los hitos de upstream v1.4.1 (#159, #57/#140), v1.4.2 (#154) y v1.4.3 (#153):
       tocan el mismo modelo que A1–A3.
 
-```
- dependencias
+```mermaid
+flowchart LR
+    B1["B1 · console-admin-redesign"]
+    B2["B2 · server-modules-postgres"]
+    X1["X1 · health-data-privacy"]
+    B3["B3 · professional-roles-consent"]
+    A1["A1 · per-set-prescription"]
+    A2["A2 · rehab-self-managed"]
+    U159(["#159 upstream"])
+    B4a["B4a · pro-templates-assignments"]
+    B4b["B4b · pro-shared-library"]
+    B4c["B4c · pro-progress-dashboards"]
+    A3["A3 · phased-programmes"]
 
-   B1 ----+                     A1 ----+----------+
-          +--> B3 --+--> B4a <--+      |          |
-   B2 ----+         +--> B4b <---------+          v
-                    +--> B4c <---- A2 ------> A3 (sobre #159 upstream)
-   X1 acompaña a B3 (no se publica B3 sin X1)
+    B1 --> B3
+    B2 --> B3
+    X1 -. "se publica con B3" .- B3
 
-   Pueden empezar ya y en paralelo: B1, B2, A1, A2
+    B3 --> B4a & B4b & B4c
+    A1 --> B4a & B4b
+    A2 --> B4c
+
+    A1 --> A3
+    A2 --> A3
+    U159 --> A3
+
+    classDef done fill:#d1fae5,stroke:#059669,color:#064e3b
+    classDef todo fill:#fef3c7,stroke:#d97706,color:#78350f
+    classDef prop fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef ext fill:#e5e7eb,stroke:#6b7280,color:#111827,stroke-dasharray:4 3
+    class B1,B2,B3,X1 done
+    class B4a,B4b,B4c todo
+    class A1,A2,A3 prop
+    class U159 ext
 ```
+
+Verde: hecha. Azul: propuesta (cambio creado). Ámbar: pendiente. Gris discontinuo: dependencia externa (upstream).
+X1 acompaña a B3: no se publica B3 sin X1 (ambas ya archivadas). Sin dependencias abiertas: A1
+y A2, aunque A2 tiene una puerta regulatoria (MDR) que bloquea su construcción.
+
+### Camino a seguir (2026-12-08)
+
+Con las nueve propuestas C y las tres A creadas, el orden se decide por tres cosas: qué
+desbloquea más trabajo, qué archivos se pisan (`sections.js`, `ProStudentPage.jsx`) y qué trámite
+externo hay que arrancar cuanto antes.
+
+```mermaid
+flowchart LR
+    subgraph O0["Ola 0 · trámites, sin código"]
+        D1["Discussion upstream (A1)"]
+        R1["Revisión regulatoria MDR (puerta de A2)"]
+    end
+    subgraph O1["Ola 1 · en paralelo, sin dependencias"]
+        C1["C1 · console-catalogue-sections"]
+        C3["C3 · console-student-roster"]
+        C4["C4 · pro-codes-and-onboarding"]
+        C7["C7 · pro-health-read"]
+        A1["A1 · per-set-prescription"]
+    end
+    subgraph O2["Ola 2"]
+        C5["C5 · console-landing-and-a11y"]
+        C2["C2 · instance-exercises"]
+        C6["C6 · athlete-compatible-exercises"]
+        C9["C9 · pro-attention-dashboard"]
+        A3["A3 · phased-programmes"]
+    end
+    subgraph O3["Ola 3"]
+        C8["C8 · movement-restrictions"]
+        A2["A2 · rehab-self-managed"]
+        B4a["B4a · pro-templates-assignments"]
+        B4b["B4b · pro-shared-library"]
+    end
+    B4c["B4c · pro-progress-dashboards"]
+
+    D1 --> A1
+    R1 --> A2
+    C1 --> C5
+    C1 -. blanda .-> C2
+    C1 -. blanda .-> C6
+    C2 -. blanda .-> C6
+    C3 --> C9
+    C7 -. opcional .-> C9
+    C6 --> C8
+    C7 --> C8
+    A1 --> A3
+    A1 --> B4a & B4b
+    A2 --> B4c
+    A2 -. "datos de dolor/ROM" .-> A3
+    C2 -. "solapa con" .- B4b
+
+    classDef gate fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
+    classDef prop fill:#dbeafe,stroke:#2563eb,color:#1e3a8a
+    classDef todo fill:#fef3c7,stroke:#d97706,color:#78350f
+    class D1,R1 gate
+    class C1,C2,C3,C4,C5,C6,C7,C8,C9,A1,A2,A3 prop
+    class B4a,B4b,B4c todo
+```
+
+Rojo: trámite externo. Azul: propuesta lista para aplicar. Ámbar: aún sin cambio OpenSpec.
+
+1. **Ola 0, esta semana, sin código.** Abrir la Discussion upstream de A1 (CLA) y arrancar la
+   revisión regulatoria de A2 (MDCG 2019-11). Son los dos plazos que no controlamos.
+2. **Ola 1, en paralelo.** C1, C3, C4, C7 y A1 no dependen de nada. C1 va primero porque
+   desbloquea C5 y toca `sections.js`; A1 es el cuello de botella de la vía A (B4a, B4b y A3).
+3. **Ola 2.** C5 justo tras C1 (mismo `sections.js`). C2 cuando se decida lo de los medios. C6 y
+   C9 cuando C1/C2 y C3 estén aplicadas (C6 y C7 comparten `ProStudentPage.jsx`: aplicar una y
+   luego la otra). A3 tras A1; puede aterrizar antes que A2 con las puertas solo sobre fuerza.
+4. **Ola 3.** C8 cuando existan C6 y C7. A2 cuando la revisión regulatoria esté firmada. B4a y
+   B4b necesitan A1, y solo entonces se hace su `/opsx:propose`.
+5. **B4c** al final: necesita A2, y reutiliza las señales de C9.
+
+Riesgos a vigilar:
+
+- **B4b y C2 se solapan** (ejercicios de instancia frente a ejercicios del profesional que
+  llegan al alumno). Resolver el límite al cerrar C2, antes de proponer B4b.
+- **A1 y upstream #153/#154**: sin la Discussion, la prescripción por serie puede nacer
+  incompatible.
+- **A2 es la mayor (43 tareas) y toca datos de salud**: no empezar su construcción sin la puerta
+  regulatoria cerrada.
+- **B4a, B4b y B4c no tienen cambio OpenSpec todavía**; se proponen cuando sus dependencias estén
+  aplicadas, para no diseñar sobre supuestos que cambian.
 
 ---
 
@@ -223,6 +333,66 @@ secciones según el rol, y la administración rehecha dentro de él.
 - Deja preparado el hueco de navegación para la sección profesional (B3/B4).
 - Funciona contra la API actual; no depende de B2.
 - Abierto: i18n de la consola (hoy la administración es solo en inglés por diseño).
+
+#### Lista de alumnos con señales (C3)
+
+- **Forma nueva de `GET /api/pro/athletes`** (aditiva): `athletes` sigue con los mismos campos y
+  solo activos, y cada uno gana `status: 'active'` y, si comparte `health`, `healthStanding`
+  (metadato: ¿sigue vigente el consentimiento de salud?, nunca contenido). Los pendientes del propio
+  profesional van en un arreglo aparte, `pending: [{ linkId, status: 'pending', athlete, requestedBy,
+  since }]`. La lista no cuenta como acceso. `DELETE /api/pro/links/{id}?pending=1` retira solo una
+  solicitud que sigue pendiente; si el alumno la aceptó entretanto responde 404 y no toca el vínculo.
+- **Señales en el cliente**, con funciones puras (`lib/student-signals.js`): última sesión, sesiones
+  en 7 días, última sesión incompleta (series hechas < previstas de la rutina tal como está hoy) y el
+  orden «necesita atención». Salen de la lectura `training` ya existente.
+- **Coste en el registro de acceso.** Cada lectura de entrenamiento es un acceso anotado en el
+  registro del alumno. La lista lee solo a quien concede `training`, con 3 lecturas en vuelo como
+  máximo y una caché de 10 minutos compartida con la ficha, sin sondeo ni relectura al buscar u
+  ordenar; solo «Actualizar» relee. Una apertura en frío son N accesos (N = alumnos con `training`):
+  un profesional con 30 alumnos deja 30 entradas. Es el motivo para priorizar el agregado de servidor
+  de `pro-attention-dashboard` (B4c), que contaría un acceso por consulta y alimentaría las mismas
+  funciones puras.
+- **Salud honesta.** Mientras no exista lector (`pro-health-read`), la píldora dice «Salud
+  compartida · sin lectura todavía»; con el consentimiento caducado, «El consentimiento de salud
+  caducó». Ninguna pestaña vacía.
+
+#### Aterrizaje y accesibilidad de la consola (C5)
+
+- **Dónde abre.** Un admin abre en Resumen y un profesional en Alumnos. Quien es ambos abre según
+  `consoleHome` (`auto` | `admin` | `pro`): en `auto`, en Alumnos, que es donde está el trabajo diario.
+  La decisión es pura (`lib/console-landing.js`: `consoleHomeId`, `consoleEntryHref`, `startsInConsole`)
+  y la usan el arranque (`App.jsx`) y las entradas de Ajustes.
+- **No abrir al arrancar.** `consoleStart: false` (Ajustes → «Abrir la consola al arrancar») deja la
+  app en Inicio; la consola sigue a un toque en Ajustes. Las dos claves son escalares del documento de
+  usuario (`DEF` en `useStore.js`, fusión de escalares): se leen con saneado (`consoleStartOn`,
+  `consoleHomePref`), así que un estado anterior las lee como activado y Automático. `GET/PUT /api/data` no cambia.
+- **Accesibilidad.** `src/console-a11y.test.js` mide los tokens reales con la fórmula WCAG de
+  `lib/accent.js`: texto secundario ≥ 4,5:1 en oscuro y claro, tinta de acento y anillo de foco con los
+  nueve acentos, botón deshabilitado legible, y que ningún texto de la consola use `--label-3`. Hallazgo
+  que sale de la medición: el texto de acento sobre su propio tinte (pastillas, chips activos) no llega a
+  4,5:1 con varios acentos, así que ahí el texto es `--label` y el acento queda en el borde y el tinte.
+  Objetivos de 44 px pintados, foco con `--acc-ink`, menú plegado fuera del orden de tabulación y con
+  foco que entra y vuelve, filas de tabla con un botón real en la celda principal (ya no `role="link"`
+  sobre `<tr>`), grupos de navegación con nombre.
+- **Paridad con el panel anterior.** Todo lo del antiguo `Admin.jsx` tiene equivalente en la consola
+  salvo dos retiradas a propósito (descarga de los datos de un usuario e historial de entrenamientos, por
+  privacidad). El hueco menor era el botón de recarga manual: Resumen y Usuarios ya tienen «Actualizar».
+
+#### Área Catálogo de la consola (C1)
+
+Grupo de navegación propio, visible a admin y a profesional, entre Administración y Profesional.
+Ninguna de sus secciones es aterrizaje: un profesional que no es admin abre en Alumnos y un admin
+en Resumen.
+
+| Sección | Ruta | Qué hace | Quién |
+|---------|------|----------|-------|
+| Material | `#/console/equipment` | Tabla de todos los tipos (catálogo e instancia) con origen y nº de ejercicios que los usan; «Ver» abre Ejercicios filtrado. Alta, renombrado, traducción y borrado de los tipos de la instancia | admin y profesional; solo el admin resuelve propuestas, el profesional propone y ve las suyas |
+| Ejercicios | `#/console/exercises` | Catálogo ordenado por el nombre mostrado (sin números ni signos por delante), filtros por grupo y material, búsqueda, contador y páginas de 50, con filtros y página en la URL | admin y profesional |
+| Ficha | `#/console/exercises/<id>` | Solo lectura (gif, grupo, músculos, material propio) más las necesidades extra editables con chips en la propia ficha | admin y profesional editan las necesidades |
+
+Sin rutas de API nuevas: usa `GET /api/admin/equipment`, `.../types`, `.../needs` y
+`POST /api/equipment/proposals`. `EquipmentManager` queda solo para Ajustes en un dispositivo sin
+servidor. Crear y editar ejercicios es `instance-exercises` (C2), que se apoya en esta ruta.
 
 ### B2 · `server-modules-postgres`
 

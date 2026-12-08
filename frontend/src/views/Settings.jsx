@@ -129,6 +129,7 @@ import NetworkLogPage, { NetworkLogRow } from './NetworkLog.jsx'
 import ReminderSounds from '../components/ReminderSounds.jsx'
 import DisplayRows from '../components/DisplayRows.jsx'
 import { useInstanceEquipment } from '../lib/instance-equipment.js'
+import { consoleEntryHref, consoleStartOn, consoleHomePref } from '../lib/console-landing.js'
 import { ProposeEquipmentRows, LocalEquipmentRow } from '../components/EquipmentTypes.jsx'
 
 /* Settings (v1.3.11). The root is one screen: an account card, a row per page under four headings
@@ -1420,7 +1421,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
       {user && !DEMO && <ServerSyncSection>
         {MOBILE && <>
           {community && <Row icon="globe" iconTint="var(--blue)" title={t('Community')} subtitle={t('What people on this server shared')} accessory="chevron" onClick={() => nav('/community')} />}
-          {(user.admin || user.professional) && <Row icon="crown" iconTint="var(--indigo)" title={user.admin ? t('Admin dashboard') : t('Professional area')} accessory="chevron" onClick={() => nav('/console')} />}
+          {(user.admin || user.professional) && <ConsoleEntryRows user={user} nav={nav} />}
           {pageVisible('trainer', ctx) && <Row icon="personCircle" iconTint="var(--acc)" title={t('Trainer & gym')} subtitle={t('Who sees what of your training')} accessory="chevron" onClick={() => nav('/settings/trainer')} />}
           {pageVisible('trainer', ctx) && showsDashboard(config) && <Row icon="clipboard" iconTint="var(--orange)" title={t('Trainer dashboard')} subtitle={t('The people you train, and how they are doing')} accessory="chevron" onClick={() => nav('/trainer')} />}
           {/* A code to sign in on a computer (#551), behind the same proof as in a browser. */}
@@ -1448,7 +1449,7 @@ export default function Settings({ page = null, find = null, via = null, entryKe
             onClick={() => window.open(REPO, '_blank', 'noopener')} />
         </> : user ? <>
           {community && <Row icon="globe" iconTint="var(--blue)" title={t('Community')} subtitle={t('What people on this server shared')} accessory="chevron" onClick={() => nav('/community')} />}
-          {(user.admin || user.professional) && <Row icon="crown" iconTint="var(--indigo)" title={user.admin ? t('Admin dashboard') : t('Professional area')} accessory="chevron" onClick={() => nav('/console')} />}
+          {(user.admin || user.professional) && <ConsoleEntryRows user={user} nav={nav} />}
           {pageVisible('trainer', ctx) && <Row icon="personCircle" iconTint="var(--acc)" title={t('Trainer & gym')} subtitle={t('Who sees what of your training')} accessory="chevron" onClick={() => nav('/settings/trainer')} />}
           {pageVisible('trainer', ctx) && showsDashboard(config) && <Row icon="clipboard" iconTint="var(--orange)" title={t('Trainer dashboard')} subtitle={t('The people you train, and how they are doing')} accessory="chevron" onClick={() => nav('/trainer')} />}
           <PasskeysRow state={passkeys.st} changed={credsChanged} />
@@ -2096,7 +2097,7 @@ function EquipmentCard({ S, update }) {
         signed in proposes; with no server, this device is the instance and you keep it yourself. */}
     {!user ? <LocalEquipmentRow />
       : user.admin ? <Row icon="kettlebell" iconTint="var(--orange)" title={t('Manage equipment types')} subtitle={t('Admin dashboard')}
-        accessory="chevron" onClick={() => nav('/console')} />
+        accessory="chevron" onClick={() => nav('/console/equipment')} />
       : <ProposeEquipmentRows />}
   </Section>
   {!profiles.length && <p className="sect-f">{t('Train in more than one place? Add a profile for each gym and each keeps its own plates, dumbbells and bars.')}</p>}
@@ -2366,4 +2367,29 @@ function HealthConnectCard({ S, toast, android, page = false }) {
         accessory="chevron" onClick={() => openHealthConnect().catch(() => {})} />}
     </Section>
   )
+}
+
+/* The way into the console and how it starts: an admin or a professional can turn off opening it
+   when the app starts, and one who is both picks which side it opens on. The entry itself opens
+   on the same section the start would (lib/console-landing.js), so it is one answer everywhere. */
+function ConsoleEntryRows({ user, nav }) {
+  const S = useStore(s => s.S)
+  const update = useStore(s => s.update)
+  const both = !!user.admin && !!user.professional
+  return <>
+    <Row icon="crown" iconTint="var(--indigo)" title={user.admin ? t('Admin dashboard') : t('Professional area')} accessory="chevron"
+      onClick={() => nav(consoleEntryHref(user, S) || '/console')} />
+    <Row icon="crown" iconTint="var(--indigo)" title={t('Open the console on start')}
+      subtitle={t('Off keeps the app on Home; the console stays one tap away here.')}>
+      <Switch aria-label={t('Open the console on start')} checked={consoleStartOn(S)}
+        onChange={v => update(s => { s.consoleStart = v })} />
+    </Row>
+    {both && <SelectRow icon="crown" iconTint="var(--indigo)" title={t('The console starts on')}
+      value={consoleHomePref(S)} onChange={v => update(s => { s.consoleHome = v })}
+      options={[
+        { value: 'auto', label: t('Automatic'), subtitle: t('Students, where the daily work is.') },
+        { value: 'admin', label: t('Overview'), subtitle: t('The instance at a glance.') },
+        { value: 'pro', label: t('Students'), subtitle: t('The people you train.') },
+      ]} />}
+  </>
 }
