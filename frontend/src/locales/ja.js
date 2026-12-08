@@ -6599,4 +6599,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': '器具フィルターがオンのとき、この種目は、ここでチェックした器具を持つプロフィールにのみ表示されます。',
   '{0} exercises · {1} filtered': '{0} 種目 · {1} 件を絞り込み',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': '起動時にコンソールを開く',
+  'Off keeps the app on Home; the console stays one tap away here.': 'オフにするとアプリはホームのままです。コンソールはここから1タップで開けます。',
+  'The console starts on': 'コンソールの開始画面',
+  'Students, where the daily work is.': '受講者：日々の作業の場所。',
+  'The instance at a glance.': 'インスタンスをひと目で。',
+  'The people you train.': 'あなたが指導している人たち。',
 }

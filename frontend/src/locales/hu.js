@@ -6671,4 +6671,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'Bekapcsolt eszközszűrő mellett ez a gyakorlat csak azoknak a profiloknak jelenik meg, akiknél megvan az, amit itt kipipálsz.',
   '{0} exercises · {1} filtered': '{0} gyakorlat · {1} szűrve',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'Konzol megnyitása indításkor',
+  'Off keeps the app on Home; the console stays one tap away here.': 'Kikapcsolva az app a Kezdőlapon marad; a konzol innen egy koppintásra van.',
+  'The console starts on': 'A konzol itt indul',
+  'Students, where the daily work is.': 'Tanítványok, ahol a mindennapi munka folyik.',
+  'The instance at a glance.': 'A példány egy pillantásra.',
+  'The people you train.': 'Az emberek, akiket edzel.',
 }

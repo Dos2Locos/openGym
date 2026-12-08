@@ -5034,6 +5034,13 @@ export const PT_BR_OVERRIDES = {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'Com o filtro de equipamento ativado, este exercício só aparece para os perfis que têm o que você marcar aqui.',
   '{0} exercises · {1} filtered': '{0} exercícios · {1} filtrados',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'Abrir o console ao iniciar',
+  'Off keeps the app on Home; the console stays one tap away here.': 'Desativado, o app fica no Início; o console continua a um toque daqui.',
+  'The console starts on': 'O console começa em',
+  'Students, where the daily work is.': 'Alunos, onde está o trabalho do dia a dia.',
+  'The instance at a glance.': 'A instância num relance.',
+  'The people you train.': 'As pessoas que você treina.',
 }
 
 export default { ...pt, ...PT_BR_OVERRIDES }

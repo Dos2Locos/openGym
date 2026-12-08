@@ -6672,4 +6672,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'Если включён фильтр по инвентарю, это упражнение показывается только профилям, у которых есть отмеченное здесь.',
   '{0} exercises · {1} filtered': 'Упражнений: {0} · отфильтровано: {1}',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'Открывать консоль при запуске',
+  'Off keeps the app on Home; the console stays one tap away here.': 'Если выключено, приложение остаётся на «Главной»; консоль доступна отсюда одним касанием.',
+  'The console starts on': 'Консоль открывается на',
+  'Students, where the daily work is.': 'Подопечные — здесь ежедневная работа.',
+  'The instance at a glance.': 'Инстанс с одного взгляда.',
+  'The people you train.': 'Люди, которых вы тренируете.',
 }

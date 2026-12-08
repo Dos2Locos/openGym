@@ -6688,4 +6688,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'Bei aktivem Gerätefilter wird diese Übung nur Profilen angezeigt, die haben, was du hier ankreuzt.',
   '{0} exercises · {1} filtered': '{0} Übungen · {1} gefiltert',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'Konsole beim Start öffnen',
+  'Off keeps the app on Home; the console stays one tap away here.': 'Ausgeschaltet bleibt die App auf Start; die Konsole ist von hier aus nur einen Tipp entfernt.',
+  'The console starts on': 'Die Konsole startet bei',
+  'Students, where the daily work is.': 'Schüler, wo die tägliche Arbeit liegt.',
+  'The instance at a glance.': 'Die Instanz auf einen Blick.',
+  'The people you train.': 'Die Menschen, die du trainierst.',
 }

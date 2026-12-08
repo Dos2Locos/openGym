@@ -6679,4 +6679,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'เมื่อเปิดตัวกรองอุปกรณ์ ท่านี้จะแสดงเฉพาะโปรไฟล์ที่มีอุปกรณ์ที่คุณเลือกไว้ที่นี่',
   '{0} exercises · {1} filtered': '{0} ท่า · กรองแล้ว {1}',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'เปิดคอนโซลเมื่อเริ่มต้น',
+  'Off keeps the app on Home; the console stays one tap away here.': 'เมื่อปิด แอปจะอยู่ที่หน้าหลัก ส่วนคอนโซลยังเปิดได้ด้วยการแตะเพียงครั้งเดียวจากตรงนี้',
+  'The console starts on': 'คอนโซลเริ่มที่',
+  'Students, where the daily work is.': 'นักเรียน ที่ที่งานประจำวันอยู่',
+  'The instance at a glance.': 'ภาพรวมของอินสแตนซ์',
+  'The people you train.': 'คนที่คุณฝึกสอน',
 }

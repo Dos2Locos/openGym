@@ -6668,4 +6668,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'Ekipman filtresi açıkken bu egzersiz yalnızca burada işaretlediğin ekipmana sahip profillere gösterilir.',
   '{0} exercises · {1} filtered': '{0} egzersiz · {1} filtrelendi',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'Başlangıçta konsolu aç',
+  'Off keeps the app on Home; the console stays one tap away here.': 'Kapalıyken uygulama Ana sayfada kalır; konsol buradan yalnızca bir dokunuş uzakta.',
+  'The console starts on': 'Konsol şuradan başlar',
+  'Students, where the daily work is.': 'Öğrenciler, günlük işin olduğu yer.',
+  'The instance at a glance.': 'Örneğe tek bakışta.',
+  'The people you train.': 'Çalıştırdığınız kişiler.',
 }

@@ -6668,4 +6668,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': '장비 필터를 켜면, 이 운동은 여기서 체크한 장비를 가진 프로필에만 표시돼요.',
   '{0} exercises · {1} filtered': '{0}개 운동 · {1}개 필터됨',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': '시작할 때 콘솔 열기',
+  'Off keeps the app on Home; the console stays one tap away here.': '끄면 앱은 홈에 머뭅니다. 콘솔은 여기서 한 번만 누르면 열립니다.',
+  'The console starts on': '콘솔 시작 화면',
+  'Students, where the daily work is.': '수강생: 매일 하는 업무가 있는 곳.',
+  'The instance at a glance.': '인스턴스를 한눈에.',
+  'The people you train.': '내가 지도하는 사람들.',
 }

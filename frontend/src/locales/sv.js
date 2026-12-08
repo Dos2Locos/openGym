@@ -6714,4 +6714,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'När utrustningsfiltret är på visas den här övningen bara för profiler som har det du kryssar för här.',
   '{0} exercises · {1} filtered': '{0} övningar · {1} filtrerade',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'Öppna konsolen vid start',
+  'Off keeps the app on Home; the console stays one tap away here.': 'Avstängt stannar appen på Hem; konsolen är fortfarande bara ett tryck bort härifrån.',
+  'The console starts on': 'Konsolen startar på',
+  'Students, where the daily work is.': 'Elever, där det dagliga arbetet finns.',
+  'The instance at a glance.': 'Instansen i ett ögonkast.',
+  'The people you train.': 'Personerna du tränar.',
 }

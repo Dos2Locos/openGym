@@ -6633,4 +6633,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'Při zapnutém filtru vybavení se tento cvik zobrazí jen profilům, které mají to, co tu zaškrtneš.',
   '{0} exercises · {1} filtered': '{0} cviků · {1} vyfiltrováno',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'Při spuštění otevřít konzoli',
+  'Off keeps the app on Home; the console stays one tap away here.': 'Když je vypnuto, aplikace zůstane na úvodní stránce; konzole je odsud na jedno klepnutí.',
+  'The console starts on': 'Konzole začíná na',
+  'Students, where the daily work is.': 'Svěřenci, kde je každodenní práce.',
+  'The instance at a glance.': 'Instance na první pohled.',
+  'The people you train.': 'Lidé, které trénujete.',
 }

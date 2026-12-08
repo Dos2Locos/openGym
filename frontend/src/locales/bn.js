@@ -6747,4 +6747,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'ইকুইপমেন্ট ফিল্টার চালু থাকলে, আপনি এখানে যা টিক দেবেন তা যাদের আছে শুধু সেই প্রোফাইলগুলিকেই এই ব্যায়াম দেখানো হবে।',
   '{0} exercises · {1} filtered': '{0}টি ব্যায়াম · {1}টি ফিল্টার করা',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'চালু করার সময় কনসোল খুলুন',
+  'Off keeps the app on Home; the console stays one tap away here.': 'বন্ধ থাকলে অ্যাপ হোমেই থাকে; কনসোল এখান থেকে এক ট্যাপ দূরে থাকে।',
+  'The console starts on': 'কনসোল শুরু হয়',
+  'Students, where the daily work is.': 'শিক্ষার্থী, যেখানে প্রতিদিনের কাজ।',
+  'The instance at a glance.': 'ইনস্ট্যান্সের এক নজর।',
+  'The people you train.': 'যাদের আপনি প্রশিক্ষণ দেন।',
 }

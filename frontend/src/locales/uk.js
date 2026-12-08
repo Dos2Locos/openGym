@@ -6665,4 +6665,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'Коли фільтр інвентарю ввімкнено, ця вправа показується лише профілям, які мають позначене тут.',
   '{0} exercises · {1} filtered': 'Вправ: {0} · відфільтровано {1}',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'Відкривати консоль під час запуску',
+  'Off keeps the app on Home; the console stays one tap away here.': 'Якщо вимкнено, застосунок залишається на «Головній»; консоль звідси за один дотик.',
+  'The console starts on': 'Консоль починається з',
+  'Students, where the daily work is.': 'Учні — тут щоденна робота.',
+  'The instance at a glance.': 'Інстанс з одного погляду.',
+  'The people you train.': 'Люди, яких ви тренуєте.',
 }

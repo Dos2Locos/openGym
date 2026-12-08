@@ -6668,4 +6668,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'उपकरण फ़िल्टर चालू होने पर, यह व्यायाम केवल उन प्रोफ़ाइल को दिखता है जिनके पास वह है जो आप यहाँ चुनते हैं।',
   '{0} exercises · {1} filtered': '{0} व्यायाम · {1} फ़िल्टर किए गए',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'शुरू होने पर कंसोल खोलें',
+  'Off keeps the app on Home; the console stays one tap away here.': 'बंद रखने पर ऐप होम पर ही रहता है; कंसोल यहाँ से बस एक टैप दूर रहता है।',
+  'The console starts on': 'कंसोल यहाँ से शुरू होता है',
+  'Students, where the daily work is.': 'स्टूडेंट, जहाँ रोज़ का काम होता है।',
+  'The instance at a glance.': 'इंस्टेंस एक नज़र में।',
+  'The people you train.': 'वे लोग जिन्हें आप ट्रेन करते हैं।',
 }

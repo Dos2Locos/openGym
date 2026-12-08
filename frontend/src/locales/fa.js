@@ -6633,4 +6633,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'وقتی فیلتر تجهیزات روشن است، این تمرین فقط به پروفایل‌هایی نشان داده می‌شود که آنچه اینجا علامت می‌زنید را دارند.',
   '{0} exercises · {1} filtered': '{0} تمرین · {1} فیلترشده',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'باز کردن کنسول هنگام شروع',
+  'Off keeps the app on Home; the console stays one tap away here.': 'در حالت خاموش، برنامه روی خانه می‌ماند؛ کنسول از همین‌جا فقط یک ضربه فاصله دارد.',
+  'The console starts on': 'کنسول شروع می‌شود از',
+  'Students, where the daily work is.': 'شاگردان، جایی که کار روزانه است.',
+  'The instance at a glance.': 'نگاهی سریع به نمونه.',
+  'The people you train.': 'کسانی که مربی‌شان هستید.',
 }

@@ -6633,4 +6633,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'Khi bật bộ lọc thiết bị, bài tập này chỉ hiện với hồ sơ có thiết bị bạn chọn ở đây.',
   '{0} exercises · {1} filtered': '{0} bài tập · đã lọc {1}',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'Mở bảng điều khiển khi khởi động',
+  'Off keeps the app on Home; the console stays one tap away here.': 'Khi tắt, ứng dụng ở lại Trang chủ; bảng điều khiển vẫn chỉ cách một chạm từ đây.',
+  'The console starts on': 'Bảng điều khiển bắt đầu ở',
+  'Students, where the daily work is.': 'Học viên, nơi diễn ra công việc hằng ngày.',
+  'The instance at a glance.': 'Tổng quan nhanh về máy chủ.',
+  'The people you train.': 'Những người bạn huấn luyện.',
 };

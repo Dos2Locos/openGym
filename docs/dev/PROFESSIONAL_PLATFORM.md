@@ -36,7 +36,7 @@ estado `propuesta`:
 | C2 | `instance-exercises`             | B   | C1 (decisión abierta: medios)                     | propuesta |
 | C3 | `console-student-roster`         | B   | —                                                 | propuesta |
 | C4 | `pro-codes-and-onboarding`       | B   | —                                                 | propuesta |
-| C5 | `console-landing-and-a11y`       | B   | (toca `sections.js`: aplicar tras C1)             | propuesta |
+| C5 | `console-landing-and-a11y`       | B   | (toca `sections.js`: aplicar tras C1)             | en curso  |
 | C6 | `athlete-compatible-exercises`   | B   | C1 y C2 blandas                                   | propuesta |
 | C7 | `pro-health-read`                | B   | —  (decide si A2 añade solo campos)               | propuesta |
 | C8 | `movement-restrictions`          | B   | C6, C7                                            | propuesta |
@@ -333,6 +333,28 @@ secciones según el rol, y la administración rehecha dentro de él.
 - Deja preparado el hueco de navegación para la sección profesional (B3/B4).
 - Funciona contra la API actual; no depende de B2.
 - Abierto: i18n de la consola (hoy la administración es solo en inglés por diseño).
+
+#### Aterrizaje y accesibilidad de la consola (C5)
+
+- **Dónde abre.** Un admin abre en Resumen y un profesional en Alumnos. Quien es ambos abre según
+  `consoleHome` (`auto` | `admin` | `pro`): en `auto`, en Alumnos, que es donde está el trabajo diario.
+  La decisión es pura (`lib/console-landing.js`: `consoleHomeId`, `consoleEntryHref`, `startsInConsole`)
+  y la usan el arranque (`App.jsx`) y las entradas de Ajustes.
+- **No abrir al arrancar.** `consoleStart: false` (Ajustes → «Abrir la consola al arrancar») deja la
+  app en Inicio; la consola sigue a un toque en Ajustes. Las dos claves son escalares del documento de
+  usuario (`DEF` en `useStore.js`, fusión de escalares): se leen con saneado (`consoleStartOn`,
+  `consoleHomePref`), así que un estado anterior las lee como activado y Automático. `GET/PUT /api/data` no cambia.
+- **Accesibilidad.** `src/console-a11y.test.js` mide los tokens reales con la fórmula WCAG de
+  `lib/accent.js`: texto secundario ≥ 4,5:1 en oscuro y claro, tinta de acento y anillo de foco con los
+  nueve acentos, botón deshabilitado legible, y que ningún texto de la consola use `--label-3`. Hallazgo
+  que sale de la medición: el texto de acento sobre su propio tinte (pastillas, chips activos) no llega a
+  4,5:1 con varios acentos, así que ahí el texto es `--label` y el acento queda en el borde y el tinte.
+  Objetivos de 44 px pintados, foco con `--acc-ink`, menú plegado fuera del orden de tabulación y con
+  foco que entra y vuelve, filas de tabla con un botón real en la celda principal (ya no `role="link"`
+  sobre `<tr>`), grupos de navegación con nombre.
+- **Paridad con el panel anterior.** Todo lo del antiguo `Admin.jsx` tiene equivalente en la consola
+  salvo dos retiradas a propósito (descarga de los datos de un usuario e historial de entrenamientos, por
+  privacidad). El hueco menor era el botón de recarga manual: Resumen y Usuarios ya tienen «Actualizar».
 
 #### Área Catálogo de la consola (C1)
 

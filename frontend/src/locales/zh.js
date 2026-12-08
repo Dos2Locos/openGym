@@ -6668,4 +6668,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': '开启器械筛选后，此动作只会显示给拥有你在此勾选的器械的档案。',
   '{0} exercises · {1} filtered': '{0} 个动作 · 已筛选 {1} 个',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': '启动时打开控制台',
+  'Off keeps the app on Home; the console stays one tap away here.': '关闭后，应用会停留在首页；控制台从这里只需点一下即可进入。',
+  'The console starts on': '控制台从这里开始',
+  'Students, where the daily work is.': '学员，日常工作所在。',
+  'The instance at a glance.': '一眼看懂整个实例。',
+  'The people you train.': '你指导的人。',
 }

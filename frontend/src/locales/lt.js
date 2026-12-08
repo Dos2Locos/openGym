@@ -6663,4 +6663,11 @@ export default {
   "With the equipment filter on, this exercise only shows to profiles that have what you tick here.": "Kai įjungtas įrangos filtras, šis pratimas rodomas tik profiliams, turintiems tai, ką čia pažymi.",
   "{0} exercises · {1} filtered": "{0} pratimų · filtruota: {1}",
   "{0}/{1}": "{0}/{1}",
+  // --- Console landing and start settings ---
+  'Open the console on start': 'Paleidus atidaryti konsolę',
+  'Off keeps the app on Home; the console stays one tap away here.': 'Išjungus programėlė lieka Pagrindiniame; konsolė iš čia – vienu palietimu.',
+  'The console starts on': 'Konsolė prasideda nuo',
+  'Students, where the daily work is.': 'Auklėtiniai, kur vyksta kasdienis darbas.',
+  'The instance at a glance.': 'Instancija iš pirmo žvilgsnio.',
+  'The people you train.': 'Žmonės, kuriuos treniruojate.',
 }

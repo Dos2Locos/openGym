@@ -6723,4 +6723,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'عند تفعيل مرشّح المعدات، يظهر هذا التمرين فقط للملفات التي تملك ما تحدّده هنا.',
   '{0} exercises · {1} filtered': '{0} تمرين · {1} بعد التصفية',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'فتح وحدة التحكم عند بدء التشغيل',
+  'Off keeps the app on Home; the console stays one tap away here.': 'عند الإيقاف يبقى التطبيق على الرئيسية، وتظل وحدة التحكم على بُعد نقرة واحدة من هنا.',
+  'The console starts on': 'تبدأ وحدة التحكم من',
+  'Students, where the daily work is.': 'المتدرّبون، حيث العمل اليومي.',
+  'The instance at a glance.': 'نظرة سريعة على النسخة.',
+  'The people you train.': 'الأشخاص الذين تدرّبهم.',
 }

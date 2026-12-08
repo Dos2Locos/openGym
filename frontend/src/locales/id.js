@@ -6632,4 +6632,11 @@ export default {
   'With the equipment filter on, this exercise only shows to profiles that have what you tick here.': 'Saat filter peralatan aktif, latihan ini hanya tampil untuk profil yang memiliki apa yang Anda centang di sini.',
   '{0} exercises · {1} filtered': '{0} latihan · {1} difilter',
   '{0}/{1}': '{0}/{1}',
+  // --- Console landing and start settings ---
+  'Open the console on start': 'Buka konsol saat mulai',
+  'Off keeps the app on Home; the console stays one tap away here.': 'Jika mati, aplikasi tetap di Beranda; konsol tetap hanya satu ketukan dari sini.',
+  'The console starts on': 'Konsol dimulai di',
+  'Students, where the daily work is.': 'Murid, tempat pekerjaan harian berlangsung.',
+  'The instance at a glance.': 'Instans sekilas.',
+  'The people you train.': 'Orang-orang yang Anda latih.',
 };
