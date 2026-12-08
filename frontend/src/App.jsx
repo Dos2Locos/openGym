@@ -97,6 +97,8 @@ function lazyView(load) {
     return View ? <View {...props} /> : <Suspense fallback={null}><Lazy {...props} /></Suspense>
   }
 }
+// Set once an admin or professional has been sent to the console in this browser session.
+const CONSOLE_LANDED = 'gym_console_landed'
 const ConsoleRoutes = lazyView(() => import('./views/console/ConsoleRoutes.jsx'))
 const CoachChat = lazyView(() => import('./views/CoachChat.jsx'))
 const Connect = lazyView(() => import('./views/Connect.jsx'))
